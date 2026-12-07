@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,6 +107,8 @@ fun ServersScreen(vm: MainViewModel) {
     val gridState = rememberLazyGridState()
     val fadeTarget by remember { derivedStateOf { gridState.canScrollBackward } }
     val fade by animateFloatAsState(if (fadeTarget) 1f else 0f, tween(220), label = "gridFade")
+    // Material 3: a segmented list (rows grouped into one rounded block, 2 dp apart) instead of tiles
+    val m3 = NX.style == DesignStyle.MATERIAL3
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(
@@ -185,13 +188,21 @@ fun ServersScreen(vm: MainViewModel) {
                 },
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (m3) 2.dp else 10.dp),
         ) {
             if (regular.isNotEmpty()) {
                 item(key = "h_wifi", span = { GridItemSpan(maxLineSpan) }) {
                     GroupHeader(Icons.Filled.Wifi, R.string.wifi_category, Modifier.animateItem().crumbly())
                 }
-                itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, regular.size)) }) { i, s ->
+                if (m3) itemsIndexed(regular, key = { _, it -> it.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, s ->
+                    M3ServerRow(
+                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        first = i == 0, last = i == regular.lastIndex, modifier = Modifier.animateItem().crumbly(),
+                    ) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.select(s.id)
+                    }
+                } else itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, regular.size)) }) { i, s ->
                     ServerTile(
                         s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         modifier = Modifier.animateItem().crumbly(), wide = false,
@@ -203,9 +214,17 @@ fun ServersScreen(vm: MainViewModel) {
             }
             if (wl.isNotEmpty()) {
                 item(key = "h_wl", span = { GridItemSpan(maxLineSpan) }) {
-                    GroupHeader(Icons.Filled.Shield, R.string.wl_bypass_category, Modifier.animateItem().padding(top = 6.dp).crumbly())
+                    GroupHeader(Icons.Filled.Shield, R.string.wl_bypass_category, Modifier.animateItem().padding(top = if (m3) 18.dp else 6.dp).crumbly())
                 }
-                itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, wl.size)) }) { i, s ->
+                if (m3) itemsIndexed(wl, key = { _, it -> it.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { i, s ->
+                    M3ServerRow(
+                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        first = i == 0, last = i == wl.lastIndex, modifier = Modifier.animateItem().crumbly(),
+                    ) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.select(s.id)
+                    }
+                } else itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, wl.size)) }) { i, s ->
                     ServerTile(
                         s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         modifier = Modifier.animateItem().crumbly(), wide = false,
@@ -237,13 +256,13 @@ private fun tileSpan(i: Int, n: Int): Int {
 private fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, titleRes: Int, modifier: Modifier = Modifier) {
     val m3 = NX.style == DesignStyle.MATERIAL3
     Row(
-        modifier.fillMaxWidth().padding(start = 6.dp, bottom = 2.dp),
+        modifier.fillMaxWidth().padding(start = if (m3) 16.dp else 6.dp, bottom = if (m3) 8.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, null, tint = if (m3) NX.md3.primary else NX.accent, modifier = Modifier.size(17.dp))
         Text(
-            stringResource(titleRes), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            stringResource(titleRes), fontSize = if (m3) 14.sp else 13.sp, fontWeight = if (m3) FontWeight.Medium else FontWeight.SemiBold,
             color = if (m3) NX.md3.primary else NX.muted2, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -256,6 +275,7 @@ private fun CategoryTabs(selected: ServerCategory, onSelect: (ServerCategory) ->
     val m3 = style == DesignStyle.MATERIAL3
     val glass = style == DesignStyle.LIQUID_GLASS
     val tabs = ServerCategory.entries
+    if (m3) { M3SegmentedTabs(tabs, selected, onSelect); return }
     val idx by animateFloatAsState(
         tabs.indexOf(selected).toFloat(), spring(dampingRatio = 0.72f, stiffness = 380f), label = "catPill",
     )
@@ -435,6 +455,13 @@ private fun AutoServerButton(
     bestServer: Server?,
     onClick: () -> Unit
 ) {
+    if (NX.style == DesignStyle.MATERIAL3) {
+        M3ActionCard(
+            modifier, Icons.Filled.Bolt, stringResource(R.string.globe_auto_select),
+            if (bestServer != null) cleanServerName(bestServer.name) else "AUTO", selected = selected, onClick = onClick,
+        )
+        return
+    }
     val shape = nxCardShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -513,6 +540,14 @@ private fun PingTestButton(
     enabled: Boolean = !isPinging,
     onClick: () -> Unit
 ) {
+    if (NX.style == DesignStyle.MATERIAL3) {
+        M3ActionCard(
+            modifier, Icons.Filled.Refresh, stringResource(R.string.globe_ping_test),
+            if (isPinging) stringResource(R.string.globe_pinging) else stringResource(R.string.globe_all_servers_short),
+            selected = false, spinning = isPinging, enabled = enabled, onClick = onClick,
+        )
+        return
+    }
     val shape = nxCardShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -586,5 +621,124 @@ private fun PingTestButton(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+// ---------------------------------------------------------------- Material 3
+
+/** Auto-select / ping test as M3 tonal cards: no outline, icon in a tonal circle, press morphs the corners. */
+@Composable
+private fun M3ActionCard(
+    modifier: Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String,
+    selected: Boolean, spinning: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
+) {
+    val md = NX.md3
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val radius by androidx.compose.animation.core.animateDpAsState(
+        if (pressed) 12.dp else if (selected) 28.dp else 20.dp, spring(dampingRatio = 0.7f, stiffness = 500f), label = "m3CardR",
+    )
+    val bg by animateColorAsState(if (selected) md.primaryContainer else md.surfaceContainerHigh, tween(250), label = "m3CardBg")
+    val fg = if (selected) md.onPrimaryContainer else md.onSurface
+    val spin = if (spinning) rememberInfiniteTransition(label = "m3Spin").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "m3SpinA",
+    ) else null
+    Row(
+        modifier.height(72.dp).clip(RoundedCornerShape(radius)).background(bg)
+            .clickable(interaction, androidx.compose.material3.ripple(), enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (selected) md.primary else md.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, null, tint = if (selected) md.onPrimary else md.onSecondaryContainer,
+                modifier = Modifier.size(20.dp).graphicsLayer { spin?.let { rotationZ = it.value } },
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 12.sp, color = if (selected) fg.copy(alpha = 0.75f) else md.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** M3 segmented button: outlined, full-round ends, the selected segment tonal with a check mark. */
+@Composable
+private fun M3SegmentedTabs(tabs: List<ServerCategory>, selected: ServerCategory, onSelect: (ServerCategory) -> Unit) {
+    val md = NX.md3
+    val outer = RoundedCornerShape(percent = 50)
+    Row(
+        Modifier.fillMaxWidth().height(40.dp).clip(outer).border(1.dp, md.outline, outer),
+    ) {
+        tabs.forEachIndexed { i, tab ->
+            val sel = tab == selected
+            val bg by animateColorAsState(if (sel) md.secondaryContainer else Color.Transparent, tween(200), label = "segBg")
+            val fg = if (sel) md.onSecondaryContainer else md.onSurface
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(md.outline))
+            Row(
+                Modifier.weight(1f).fillMaxHeight().background(bg)
+                    .selectable(
+                        selected = sel, interactionSource = remember { MutableInteractionSource() },
+                        indication = androidx.compose.material3.ripple(), role = Role.Tab,
+                    ) { onSelect(tab) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.animation.AnimatedVisibility(sel) {
+                    Row {
+                        Icon(Icons.Filled.Check, null, tint = fg, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+                Text(stringResource(tab.titleRes), color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * One server as an M3 list item inside a segmented group: big outer corners on the first and last
+ * row, small ones between; round flag avatar, name and LTE number, ping, and a radio button.
+ */
+@Composable
+private fun M3ServerRow(
+    server: Server, selected: Boolean, pinging: Boolean, first: Boolean, last: Boolean,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
+    val md = NX.md3
+    val top by androidx.compose.animation.core.animateDpAsState(if (first || selected) 24.dp else 4.dp, spring(dampingRatio = 0.75f, stiffness = 500f), label = "rowTop")
+    val bottom by androidx.compose.animation.core.animateDpAsState(if (last || selected) 24.dp else 4.dp, spring(dampingRatio = 0.75f, stiffness = 500f), label = "rowBottom")
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    val bg by animateColorAsState(if (selected) md.primaryContainer else md.surfaceContainerHigh, tween(250), label = "rowBg")
+    val fg = if (selected) md.onPrimaryContainer else md.onSurface
+    val full = cleanServerName(server.name)
+    val lte = LteSuffix.find(full)
+    val title = lte?.let { full.substring(0, it.range.first).trim() }?.ifEmpty { null } ?: full
+    val sub = lte?.groupValues?.get(1)
+    Row(
+        modifier.fillMaxWidth().height(if (sub != null) 72.dp else 64.dp).clip(shape).background(bg)
+            .selectable(
+                selected = selected, interactionSource = remember { MutableInteractionSource() },
+                indication = androidx.compose.material3.ripple(), role = Role.RadioButton, onClick = onClick,
+            )
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FlagBox(server.name, size = 40.dp, circle = true)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, fontSize = 13.sp, color = if (selected) fg.copy(alpha = 0.75f) else md.onSurfaceVariant, maxLines = 1)
+        }
+        PingBadge(server.pingMs, pinging)
+        androidx.compose.material3.RadioButton(
+            selected = selected, onClick = null, modifier = Modifier.padding(start = 4.dp).size(40.dp),
+            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = md.primary, unselectedColor = md.onSurfaceVariant),
+        )
     }
 }

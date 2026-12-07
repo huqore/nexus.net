@@ -415,18 +415,4 @@
     <string name="widget_strip_description">Сервер, время сессии и быстрая смена сервера</string>
     <string name="widget_panel_description">Статус, время сессии, подключение, следующий сервер и автовыбор</string>
     <string name="widget_no_servers">Серверов пока нет: откройте приложение</string>
-    <!-- 5.0 what's new tour -->
-    <string name="wn_skip">Пропустить</string>
-    <string name="wn_next">Дальше</string>
-    <string name="wn_go">Поехали</string>
-    <string name="wn_t0">NEXUS.net 5.0</string>
-    <string name="wn_b0">Самое большое обновление за всю историю. Приложение нарисовано заново, вот что нового за 30 секунд</string>
-    <string name="wn_t1">Три стиля</string>
-    <string name="wn_b1">Material 3, Liquid Glass и Fluent. У каждого свои формы, анимации и фон. Переключаются в Настройки → Внешний вид</string>
-    <string name="wn_t2">Своя тема</string>
-    <string name="wn_b2">Любой цвет, фон, частицы и форма кнопки. «Живая» форма меняется сама</string>
-    <string name="wn_t3">Виджеты</string>
-    <string name="wn_b3">Любого размера, от кнопки 1×1 до целой панели: подключение, таймер сессии, смена сервера и автовыбор</string>
-    <string name="wn_t4">Всё на месте</string>
-    <string name="wn_b4">Серверы, подписка и настройки там же, где были. Жми кнопку — и ты в сети</string>
 </resources>

@@ -130,15 +130,6 @@ import kotlin.math.ceil
 
 // ---------------------------------------------------------------- small pieces
 
-/** Right half of a simplified Albanian eagle (x from the centre, y from the top, in flag heights). */
-private val AlbaniaEagleHalf = listOf(
-    0f to 0.30f, 0.035f to 0.23f, 0.075f to 0.17f, 0.12f to 0.165f, 0.15f to 0.20f, 0.11f to 0.215f,
-    0.08f to 0.245f, 0.065f to 0.30f, 0.11f to 0.30f, 0.20f to 0.22f, 0.30f to 0.19f, 0.37f to 0.23f,
-    0.31f to 0.30f, 0.37f to 0.33f, 0.29f to 0.38f, 0.34f to 0.42f, 0.25f to 0.46f, 0.29f to 0.50f,
-    0.19f to 0.52f, 0.10f to 0.55f, 0.13f to 0.63f, 0.08f to 0.645f, 0.11f to 0.75f, 0.05f to 0.725f,
-    0.04f to 0.81f, 0f to 0.77f,
-)
-
 private val LteRegex = Regex("""lte\s*#?(\d+)\b""", RegexOption.IGNORE_CASE)
 private val WifiWord = Regex("""wi-?fi""")
 private val IsoWord = listOf("de", "fi", "nl", "se", "ee", "al", "pl", "ru", "us").associateWith { Regex("\\b" + it + "\\b") }
@@ -171,106 +162,16 @@ fun countryCodeFor(name: String): String {
         n.contains("\u0430\u043B\u0431\u0430\u043D") || n.contains("albania") || n.contains("tirana") || name.contains("\uD83C\uDDE6\uD83C\uDDF1") || iso(n, "al") -> "AL"
         n.contains("\u043F\u043E\u043B\u044C\u0448") || n.contains("poland") || n.contains("warsaw") || name.contains("\uD83C\uDDF5\uD83C\uDDF1") || iso(n, "pl") -> "PL"
         n.contains("\u0440\u043E\u0441\u0441\u0438\u044F") || n.contains("russia") || name.contains("\uD83C\uDDF7\uD83C\uDDFA") || iso(n, "ru") -> "RU"
-        n.contains("usa") || n.contains("united") || name.contains("\uD83C\uDDFA\uD83C\uDDF8") || iso(n, "us") -> "US"
-        else -> ""
+        n.contains("usa") || n.contains("united states") || name.contains("\uD83C\uDDFA\uD83C\uDDF8") || iso(n, "us") -> "US"
+        else -> Flags.byName(name, n) ?: ""
     }
 }
 
 @Composable
 fun CountryFlag(code: String, size: Dp, modifier: Modifier = Modifier) {
-    when (code) {
-        "DE" -> {
-            // Germany: 3 horizontal stripes Black, Red, Gold
-            Canvas(modifier = modifier.fillMaxSize()) {
-                val h = this.size.height / 3f
-                drawRect(Color(0xFF1E1E1E), Offset(0f, 0f), Size(this.size.width, h))
-                drawRect(Color(0xFFDD0000), Offset(0f, h), Size(this.size.width, h))
-                drawRect(Color(0xFFFFCC00), Offset(0f, h * 2f), Size(this.size.width, h))
-            }
-        }
-        "FI" -> {
-            // Finland: White background with Blue Nordic cross
-            Canvas(modifier = modifier.fillMaxSize()) {
-                drawRect(Color(0xFFFFFFFF), Offset.Zero, this.size)
-                val barH = this.size.height * 0.26f
-                val barW = this.size.width * 0.22f
-                val crossX = this.size.width * 0.36f
-                drawRect(Color(0xFF003580), Offset(0f, (this.size.height - barH) / 2f), Size(this.size.width, barH))
-                drawRect(Color(0xFF003580), Offset(crossX - barW / 2f, 0f), Size(barW, this.size.height))
-            }
-        }
-        "NL" -> {
-            // Netherlands: 3 horizontal stripes Bright Red, White, Cobalt Blue
-            Canvas(modifier = modifier.fillMaxSize()) {
-                val h = this.size.height / 3f
-                drawRect(Color(0xFFC8102E), Offset(0f, 0f), Size(this.size.width, h))
-                drawRect(Color(0xFFFFFFFF), Offset(0f, h), Size(this.size.width, h))
-                drawRect(Color(0xFF003DA5), Offset(0f, h * 2f), Size(this.size.width, h))
-            }
-        }
-        "SE" -> {
-            // Sweden: Blue background with Yellow Nordic cross
-            Canvas(modifier = modifier.fillMaxSize()) {
-                drawRect(Color(0xFF006AA7), Offset.Zero, this.size)
-                val barH = this.size.height * 0.26f
-                val barW = this.size.width * 0.22f
-                val crossX = this.size.width * 0.36f
-                drawRect(Color(0xFFFECC00), Offset(0f, (this.size.height - barH) / 2f), Size(this.size.width, barH))
-                drawRect(Color(0xFFFECC00), Offset(crossX - barW / 2f, 0f), Size(barW, this.size.height))
-            }
-        }
-        "EE" -> {
-            // Estonia: 3 horizontal stripes Blue, Black, White
-            Canvas(modifier = modifier.fillMaxSize()) {
-                val h = this.size.height / 3f
-                drawRect(Color(0xFF0072CE), Offset(0f, 0f), Size(this.size.width, h))
-                drawRect(Color(0xFF111111), Offset(0f, h), Size(this.size.width, h))
-                drawRect(Color(0xFFFFFFFF), Offset(0f, h * 2f), Size(this.size.width, h))
-            }
-        }
-        "AL" -> {
-            // Albania: red field with a simplified black double-headed eagle
-            Canvas(modifier = modifier.fillMaxSize()) {
-                drawRect(Color(0xFFE41E20), Offset.Zero, this.size)
-                val u = this.size.height
-                val cx = this.size.width / 2f
-                val path = androidx.compose.ui.graphics.Path()
-                AlbaniaEagleHalf.forEachIndexed { i, (x, y) ->
-                    if (i == 0) path.moveTo(cx + x * u, y * u) else path.lineTo(cx + x * u, y * u)
-                }
-                AlbaniaEagleHalf.asReversed().forEach { (x, y) -> path.lineTo(cx - x * u, y * u) }
-                path.close()
-                drawPath(path, Color(0xFF111111))
-            }
-        }
-        "PL" -> {
-            // Poland: 2 horizontal stripes White, Crimson Red
-            Canvas(modifier = modifier.fillMaxSize()) {
-                val h = this.size.height / 2f
-                drawRect(Color(0xFFFFFFFF), Offset(0f, 0f), Size(this.size.width, h))
-                drawRect(Color(0xFFDC143C), Offset(0f, h), Size(this.size.width, h))
-            }
-        }
-        "RU" -> {
-            // Russia: 3 horizontal stripes White, Blue, Red
-            Canvas(modifier = modifier.fillMaxSize()) {
-                val h = this.size.height / 3f
-                drawRect(Color(0xFFFFFFFF), Offset(0f, 0f), Size(this.size.width, h))
-                drawRect(Color(0xFF0039A6), Offset(0f, h), Size(this.size.width, h))
-                drawRect(Color(0xFFD52B1E), Offset(0f, h * 2f), Size(this.size.width, h))
-            }
-        }
-        "US" -> {
-            // USA
-            Canvas(modifier = modifier.fillMaxSize()) {
-                val stripeH = this.size.height / 7f
-                for (i in 0 until 7) {
-                    drawRect(if (i % 2 == 0) Color(0xFFB22234) else Color.White, Offset(0f, i * stripeH), Size(this.size.width, stripeH))
-                }
-                drawRect(Color(0xFF3C3B6E), Offset.Zero, Size(this.size.width * 0.45f, stripeH * 4f))
-            }
-        }
-        "WL" -> {
+    when {
+        Flags.has(code) -> Canvas(modifier = modifier.fillMaxSize()) { Flags.draw(this, code) }
+        code == "WL" -> {
             // Whitelist Bypass (Shield vector icon styled to theme)
             Box(
                 modifier = modifier.fillMaxSize().background(NX.accentDim.copy(alpha = 0.55f)),
@@ -302,10 +203,10 @@ fun CountryFlag(code: String, size: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun FlagBox(name: String, size: Dp = 42.dp) {
+fun FlagBox(name: String, size: Dp = 42.dp, circle: Boolean = false) {
     val code = countryCodeFor(name)
     val isWl = code == "WL"
-    val shape = RoundedCornerShape(12.dp)
+    val shape = if (circle) CircleShape else RoundedCornerShape(12.dp)
     Box(
         Modifier
             .size(size)
