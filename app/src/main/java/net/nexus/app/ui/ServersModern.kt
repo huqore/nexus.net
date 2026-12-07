@@ -30,7 +30,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -196,15 +199,25 @@ fun ModernCategoryGroup(selected: ServerCategory, onSelect: (ServerCategory) -> 
             val fg by animateColorAsState(
                 when { glass -> NX.text; sel -> md.onPrimary; else -> md.onSecondaryContainer }, tween(300), label = "segFg",
             )
-            Box(
+            Row(
                 Modifier.weight(1f).fillMaxHeight()
                     .liquidJelly(0.6f, lens = shape)
                     .clip(shape)
                     .then(if (glass) Modifier.background(NX.card).nxBorder(shape) else Modifier)
                     .background(bg)
                     .selectable(sel, interaction, nxIndication(), role = Role.Tab) { onSelect(tab) },
-                contentAlignment = Alignment.Center,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    when (tab) {
+                        ServerCategory.ALL -> Icons.Filled.Public
+                        ServerCategory.AI -> Icons.Filled.AutoAwesome
+                        ServerCategory.GAMES -> Icons.Filled.SportsEsports
+                    },
+                    null, tint = fg, modifier = Modifier.size(17.dp),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(stringResource(tab.titleRes), color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
@@ -293,16 +306,14 @@ fun ModernServerTile(
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(flagR))) { CountryFlag(countryCodeFor(server.name), 40.dp) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FitName(title, fg)
             Spacer(Modifier.height(4.dp))
-            // fixed height: the line keeps its size whether it shows a ping, "measuring" or nothing,
-            // so tiles never shrink or jump while a ping runs
-            Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            // the ping line always holds the same text box (value, dash or dimmed value while measuring),
+            // so tiles keep their height while a ping runs; no fixed dp height, it must grow with the font
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (lteNum != null) {
-                    Text(
-                        "LTE $lteNum", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1,
-                        color = if (glass) NX.text else if (selected) md.onPrimaryContainer else md.onSecondaryContainer,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    Box(
+                        Modifier.height(18.dp).clip(RoundedCornerShape(6.dp))
                             .background(
                                 when {
                                     glass -> Color.White.copy(alpha = 0.14f)
@@ -310,8 +321,23 @@ fun ModernServerTile(
                                     else -> md.secondaryContainer
                                 }
                             )
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
+                            .padding(horizontal = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // no font padding and a line box trimmed to the glyphs, so the label sits dead centre
+                        Text(
+                            "LTE $lteNum", maxLines = 1, softWrap = false,
+                            color = if (glass) NX.text else if (selected) md.onPrimaryContainer else md.onSecondaryContainer,
+                            style = androidx.compose.ui.text.TextStyle(
+                                fontSize = 11.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                    androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                    androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                                ),
+                            ),
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
                 }
                 PingLabel(server.pingMs, pinging, dim, Modifier.weight(1f))
@@ -340,7 +366,7 @@ private fun PingLabel(ms: Int, measuring: Boolean, color: Color, modifier: Modif
             Box(Modifier.size(6.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(dot))
             Spacer(Modifier.width(4.dp))
         }
-        val style = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        val style = androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
         val full = pingText(ms)
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
             val measurer = androidx.compose.ui.text.rememberTextMeasurer()
@@ -351,5 +377,22 @@ private fun PingLabel(ms: Int, measuring: Boolean, color: Color, modifier: Modif
             }
             Text(shown, color = color.copy(alpha = color.alpha * textAlpha), style = style, maxLines = 1, softWrap = false)
         }
+    }
+}
+
+/** Country name: 15 sp, shrinking to 13 sp before it would be cut (long names at a large font scale). */
+@Composable
+private fun FitName(text: String, color: Color) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        // measure with the font the text is drawn in (the brand font is wider than the default)
+        val base = androidx.compose.material3.LocalTextStyle.current
+        val max = constraints.maxWidth
+        val size = remember(text, max) {
+            listOf(15, 14, 13).firstOrNull { sz ->
+                measurer.measure(text, base.merge(androidx.compose.ui.text.TextStyle(fontSize = sz.sp, fontWeight = FontWeight.SemiBold)), maxLines = 1).size.width <= max
+            } ?: 13
+        }
+        Text(text, color = color, fontSize = size.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }

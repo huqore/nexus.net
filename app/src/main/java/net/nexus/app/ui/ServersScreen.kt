@@ -112,8 +112,9 @@ fun ServersScreen(vm: MainViewModel) {
     val style = NX.style
     val modern = style == DesignStyle.MATERIAL3 || style == DesignStyle.LIQUID_GLASS
     val glassStyle = style == DesignStyle.LIQUID_GLASS
-    // tiles that already popped in (reset on a new category or style, so the entrance replays)
-    val played = remember(category, style) { HashSet<String>() }
+    // tiles that already popped in: the entrance plays when the tab opens (or the style changes);
+    // switching All / AI / Games is animateItem's fade and slide, like the old tiles
+    val played = remember(style) { HashSet<String>() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(
@@ -221,7 +222,7 @@ fun ServersScreen(vm: MainViewModel) {
                     ModernServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = regular.size, tall = false, played = played,
-                        modifier = Modifier.crumbly(),
+                        modifier = Modifier.animateItem().crumbly(),
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -244,7 +245,7 @@ fun ServersScreen(vm: MainViewModel) {
                     ModernServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = wl.size, tall = true, played = played,
-                        modifier = Modifier.crumbly(),
+                        modifier = Modifier.animateItem().crumbly(),
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
