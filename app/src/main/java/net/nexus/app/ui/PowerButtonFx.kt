@@ -65,12 +65,21 @@ fun rememberShapeMorph(id: String): FloatArray {
     var to by remember { mutableStateOf(ButtonShapes.radii(id)) }
     val t = remember { Animatable(1f) }
     LaunchedEffect(id) {
-        val target = ButtonShapes.radii(id)
-        if (target === to) return@LaunchedEffect
-        from = ButtonShapes.morph(from, to, t.value)
-        to = target
-        t.snapTo(0f)
-        t.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f))
+        suspend fun go(target: FloatArray) {
+            if (target === to) return
+            from = ButtonShapes.morph(from, to, t.value)
+            to = target
+            t.snapTo(0f)
+            t.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f))
+        }
+        if (id != ButtonShapes.LIVE) { go(ButtonShapes.radii(id)); return@LaunchedEffect }
+        // the live shape: a new form every few seconds, forever (stops with the composable)
+        var i = 0
+        while (true) {
+            go(ButtonShapes.radii(ButtonShapes.LIVE_CYCLE[i % ButtonShapes.LIVE_CYCLE.size]))
+            i++
+            kotlinx.coroutines.delay(1_800)
+        }
     }
     return ButtonShapes.morph(from, to, t.value.coerceIn(0f, 1f))
 }
@@ -94,7 +103,7 @@ fun PressFxLayer(trigger: PressFxTrigger, kind: PressFxKind, colors: List<Color>
         if (fired == 0L) return@LaunchedEffect
         if (kind == PressFxKind.SHAPE_BURST) {
             val rnd = Random(fired)
-            val pool = ButtonShapes.library.filter { it.id != "circle" }
+            val pool = ButtonShapes.library.filter { it.id != ButtonShapes.LIVE && it.id != "circle" }
             val n = 12
             particles = List(n) { i ->
                 Particle(

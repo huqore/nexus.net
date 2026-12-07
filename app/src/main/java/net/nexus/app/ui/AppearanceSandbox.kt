@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -479,7 +478,8 @@ private fun ChoiceCell(selected: Boolean, label: String, modifier: Modifier, onC
 
 @Composable
 private fun ShapeCell(id: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val radii = remember(id) { ButtonShapes.radii(id) }
+    // the live shape is shown alive in the picker too
+    val radii = if (id == ButtonShapes.LIVE) rememberShapeMorph(id) else remember(id) { ButtonShapes.radii(id) }
     val path = remember { Path() }
     ChoiceCell(selected, ButtonShapes.def(id).let { AppLang.t(it.ru, it.en) }, modifier, onClick) { fill ->
         ButtonShapes.path(path, radii, center.x, center.y, size.minDimension / 2f)

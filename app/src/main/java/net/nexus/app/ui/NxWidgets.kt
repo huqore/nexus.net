@@ -250,34 +250,46 @@ fun NxColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: B
     }
 }
 
-/** Shared pointer handling: tap or drag anywhere on the track sets the value. */
+/**
+ * Shared pointer handling. Only the thumb can be grabbed: a touch anywhere else on the track is left
+ * to the list, so scrolling past a slider never changes a colour by accident. The grab keeps the
+ * finger's offset from the thumb (no jump), and once the finger slides well off the slider vertically
+ * the thumb stops and the gesture is released.
+ */
 private fun Modifier.sliderInput(
     range: ClosedFloatingPointRange<Float>,
     pad: Dp,
+    fraction: () -> Float,
     onChange: () -> (Float) -> Unit,
     onDrag: (Boolean) -> Unit,
     onVelocity: (Float) -> Unit = {},
 ): Modifier = pointerInput(range) {
+    fun width() = (size.width - 2 * pad.toPx()).coerceAtLeast(1f)
+    fun thumbX() = pad.toPx() + fraction() * width()
     fun valueAt(x: Float): Float {
-        val p = pad.toPx()
-        val f = ((x - p) / (size.width - 2 * p).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val f = ((x - pad.toPx()) / width()).coerceIn(0f, 1f)
         return range.start + f * (range.endInclusive - range.start)
     }
     awaitEachGesture {
-        val down = awaitFirstDown()
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val grab = 26.dp.toPx()
+        if (abs(down.position.x - thumbX()) > grab) return@awaitEachGesture // not on the thumb
         down.consume()
+        val offset = down.position.x - thumbX()
         onDrag(true)
-        onChange()(valueAt(down.position.x))
         val vt = VelocityTracker()
         vt.addPosition(down.uptimeMillis, down.position)
+        val leave = size.height / 2f + 36.dp.toPx()
         while (true) {
             val ev = awaitPointerEvent()
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
             if (!ch.pressed) break
+            // finger slid off the slider: freeze the thumb where it is and let go
+            if (abs(ch.position.y - size.height / 2f) > leave) break
             ch.consume()
             vt.addPosition(ch.uptimeMillis, ch.position)
             onVelocity(vt.calculateVelocity().x)
-            onChange()(valueAt(ch.position.x))
+            onChange()(valueAt(ch.position.x - offset))
         }
         onVelocity(0f)
         onDrag(false)
@@ -285,154 +297,126 @@ private fun Modifier.sliderInput(
 }
 
 /**
- * Material 3 Expressive slider: thick rounded track, a gap around a tall bar handle. While you
- * drag, the active part turns into a travelling wave (like Android's squiggly progress) and the
- * handle narrows; let go and it springs back to a straight track.
+ * Material 3 (Expressive) slider, per the M3 spec: 16 dp rounded track split by a 4 dp x 44 dp bar
+ * handle with a 6 dp gap on each side, inner track corners 2 dp, a 4 dp stop dot at the end; the
+ * handle narrows to 2 dp while pressed. Here both track parts carry the colour gradient.
  */
 @Composable
 private fun WaveSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit) {
     val change by rememberUpdatedState(onChange)
     var dragging by remember { mutableStateOf(false) }
-    val amp by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 260f), label = "waveAmp")
-    val handleW by animateDpAsState(if (dragging) 2.dp else 4.dp, spring(dampingRatio = 0.6f, stiffness = 600f), label = "handleW")
-    val phase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(dragging) {
-        if (!dragging) return@LaunchedEffect
-        var last = 0L
-        while (true) {
-            val now = withFrameNanos { it }
-            if (last != 0L) phase.floatValue = (phase.floatValue + (now - last) / 1e9f * 2.4f) % 1000f
-            last = now
-        }
-    }
-    val handle = NX.md3.onSurface
-    val path = remember { Path() }
+    val handleW by animateDpAsState(if (dragging) 2.dp else 4.dp, spring(dampingRatio = 0.7f, stiffness = 900f), label = "handleW")
+    val handle = NX.md3.primary
+    val stop = NX.md3.onSurface
+    val seg = remember { Path() }
     val f = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+    val frac by rememberUpdatedState(f)
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .sliderInput(range, 10.dp, { change }, { dragging = it }),
+            .sliderInput(range, 8.dp, { frac }, { change }, { dragging = it }),
     ) {
-        val pad = 10.dp.toPx()
+        val pad = 8.dp.toPx()
         val cy = size.height / 2f
         val x = pad + f * (size.width - 2 * pad)
         val gap = 6.dp.toPx()
         val thick = 16.dp.toPx()
-        // inactive part: straight and thick
-        val inStart = x + gap + thick / 2f
-        if (inStart < size.width - pad - thick / 2f) {
-            drawLine(track, Offset(inStart, cy), Offset(size.width - pad - thick / 2f, cy), thick, StrokeCap.Round)
+        val outer = CornerRadius(thick / 2f)
+        val inner = CornerRadius(2.dp.toPx())
+        fun segment(l: Float, r: Float, leftOuter: Boolean) {
+            if (r - l < 1f) return
+            seg.reset()
+            seg.addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    Rect(l, cy - thick / 2f, r, cy + thick / 2f),
+                    topLeft = if (leftOuter) outer else inner, bottomLeft = if (leftOuter) outer else inner,
+                    topRight = if (leftOuter) inner else outer, bottomRight = if (leftOuter) inner else outer,
+                )
+            )
+            // the gradient spans the whole track, not each piece
+            clipPath(seg) { drawRect(track, Offset(pad, cy - thick / 2f), Size(size.width - 2 * pad, thick)) }
         }
-        // active part: thick at rest, a thinner travelling wave while dragged
-        val sw = thick + (7.dp.toPx() - thick) * amp
-        val aEnd = x - gap - sw / 2f
-        val aStart = pad + sw / 2f
-        if (aEnd > aStart) {
-            if (amp < 0.02f) {
-                drawLine(track, Offset(aStart, cy), Offset(aEnd, cy), sw, StrokeCap.Round)
-            } else {
-                path.reset()
-                val a = 4.5.dp.toPx() * amp
-                val k = 2f * PI.toFloat() / 28.dp.toPx()
-                val ph = phase.floatValue * 2f * PI.toFloat()
-                var px = aStart
-                path.moveTo(px, cy + a * sin(px * k - ph))
-                val step = 2.dp.toPx()
-                while (px < aEnd) {
-                    px = (px + step).coerceAtMost(aEnd)
-                    // the wave fades out near both ends so the track meets the handle cleanly
-                    val edge = ((px - aStart) / (12.dp.toPx())).coerceIn(0f, 1f) * ((aEnd - px) / 12.dp.toPx()).coerceIn(0f, 1f)
-                    path.lineTo(px, cy + a * edge * sin(px * k - ph))
-                }
-                drawPath(path, track, style = Stroke(sw, cap = StrokeCap.Round))
-            }
+        segment(pad - 0f, x - gap - 2.dp.toPx() / 2f, leftOuter = true)
+        segment(x + gap + 2.dp.toPx() / 2f, size.width - pad, leftOuter = false)
+        // stop indicator at the end of the track
+        if (size.width - pad - x > gap + 12.dp.toPx()) {
+            drawCircle(stop.copy(alpha = 0.85f), 2.dp.toPx(), Offset(size.width - pad - thick / 2f, cy))
         }
-        // handle: tall rounded bar with a faint outline so it reads on light colours too
+        // handle: the bar, with a hairline so it reads on any colour
         val hw = handleW.toPx()
-        val hh = 40.dp.toPx()
-        drawRoundRect(Color.Black.copy(alpha = 0.28f), Offset(x - hw / 2f - 1.dp.toPx(), cy - hh / 2f - 1.dp.toPx()),
-            Size(hw + 2.dp.toPx(), hh + 2.dp.toPx()), CornerRadius(hw))
+        val hh = 44.dp.toPx()
+        drawRoundRect(Color.Black.copy(alpha = 0.25f), Offset(x - hw / 2f - 1.dp.toPx(), cy - hh / 2f), Size(hw + 2.dp.toPx(), hh), CornerRadius(hw))
         drawRoundRect(handle, Offset(x - hw / 2f, cy - hh / 2f), Size(hw, hh), CornerRadius(hw / 2f))
     }
 }
 
 /**
- * Liquid Glass slider: a glass tube holding the colour, and a liquid drop for a thumb. The drop is
- * a lens: inside it the colour underneath is magnified and smeared, so it reads as liquid glass
- * sitting on the gradient. Dragged, it swells and stretches along the motion; let go, it settles
- * with a soft wobble.
+ * Liquid Glass slider, after Apple's sliders: a slim capsule track and a white capsule knob with a
+ * soft shadow. Pressed, the knob turns into clear liquid glass: it grows, magnifies the colour under
+ * it and stretches with the motion, then settles back into a solid knob. Compact (36 dp).
  */
 @Composable
 private fun DropSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit) {
     val change by rememberUpdatedState(onChange)
     val light = NX.isLightTheme
     var dragging by remember { mutableStateOf(false) }
-    val swell by animateFloatAsState(if (dragging) 1.18f else 1f, spring(dampingRatio = 0.45f, stiffness = 300f), label = "dropSwell")
+    // 0 = solid white knob, 1 = clear glass lens
+    val glass by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 420f), label = "knobGlass")
     val stretch = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val f = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
-    val drop = remember { Path() }
+    val frac by rememberUpdatedState(f)
+    val knob = remember { Path() }
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(36.dp)
             .sliderInput(
-                range, 18.dp, { change }, { dragging = it },
+                range, 20.dp, { frac }, { change }, { dragging = it },
                 onVelocity = { v ->
-                    val t = (v / 2600f).coerceIn(-1f, 1f) * 0.42f
-                    scope.launch { stretch.animateTo(t, if (t == 0f) spring(dampingRatio = 0.35f, stiffness = 260f) else tween(60)) }
+                    val t = (v / 3000f).coerceIn(-1f, 1f) * 0.3f
+                    scope.launch { stretch.animateTo(t, if (t == 0f) spring(dampingRatio = 0.4f, stiffness = 300f) else tween(60)) }
                 },
             ),
     ) {
-        val pad = 18.dp.toPx()
+        val pad = 20.dp.toPx()
         val cy = size.height / 2f
         val x = pad + f * (size.width - 2 * pad)
-        // the tube
-        val th = 14.dp.toPx()
+        // track: slim capsule
+        val th = 8.dp.toPx()
         val tl = Offset(pad - th / 2f, cy - th / 2f)
         val ts = Size(size.width - 2 * pad + th, th)
         val cr = CornerRadius(th / 2f)
-        drawRoundRect(track, tl, ts, cr, alpha = 0.92f)
-        drawRoundRect(
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.18f)), startY = tl.y, endY = tl.y + th),
-            tl, ts, cr,
-        )
-        drawRoundRect(Color.White.copy(alpha = if (light) 0.8f else 0.35f), tl, ts, cr, style = Stroke(0.8.dp.toPx()))
+        drawRoundRect(track, tl, ts, cr)
+        drawRoundRect(Color.White.copy(alpha = if (light) 0.7f else 0.25f), tl, ts, cr, style = Stroke(0.7.dp.toPx()))
 
-        // the drop: stretched along the motion, slightly flattened to keep its volume
-        val s = stretch.value
-        val r = 15.dp.toPx() * swell
-        val rx = r * (1f + abs(s))
-        val ry = r / sqrt(1f + abs(s))
-        val lean = s * r * 0.35f // the tail lags behind the motion
-        drop.reset()
-        drop.addOval(Rect(x - rx - lean, cy - ry, x + rx - lean, cy + ry))
-        drawOval(Color.Black.copy(alpha = if (light) 0.12f else 0.32f), Offset(x - rx - lean, cy - ry + 2.5.dp.toPx()), Size(rx * 2, ry * 2))
-        clipPath(drop) {
-            // lens: the colour under the drop, magnified sideways (so it blurs out) and taller
-            scale(scaleX = 2.6f, scaleY = 1f, pivot = Offset(x, cy)) {
-                drawRect(track, Offset(tl.x, cy - ry * 1.3f), Size(ts.width, ry * 2.6f))
+        // knob: 38 x 24 capsule at rest, grows ~1.3x as glass
+        val grow = 1f + 0.3f * glass
+        val s = stretch.value * glass
+        val w = 19.dp.toPx() * grow * (1f + abs(s))
+        val h = 12.dp.toPx() * grow / sqrt(1f + abs(s))
+        val r = Rect(x - w, cy - h, x + w, cy + h)
+        knob.reset()
+        knob.addRoundRect(androidx.compose.ui.geometry.RoundRect(r, CornerRadius(h)))
+        // shadow under the solid knob
+        drawRoundRect(Color.Black.copy(alpha = 0.22f * (1f - glass) + 0.1f), Offset(r.left, r.top + 2.dp.toPx()), r.size, CornerRadius(h))
+        clipPath(knob) {
+            // lens: the colour underneath, magnified
+            scale(scaleX = 1.8f, scaleY = 1.8f, pivot = Offset(x, cy)) {
+                drawRoundRect(track, tl, ts, cr)
             }
-            drawRect(Color.White.copy(alpha = if (light) 0.18f else 0.08f), Offset(x - rx * 2, cy - ry), Size(rx * 4, ry * 2))
-            // inner depth: darker towards the bottom edge, a caustic glow at the bottom
-            drawOval(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.22f)), startY = cy, endY = cy + ry),
-                Offset(x - rx - lean, cy - ry), Size(rx * 2, ry * 2),
+            drawRect(Color.White.copy(alpha = if (light) 0.16f else 0.08f), r.topLeft, r.size)
+            drawRect(
+                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), center = Offset(x - w * 0.4f, cy - h * 0.5f), radius = h * 1.4f),
+                r.topLeft, r.size,
             )
-            drawOval(
-                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.32f), Color.Transparent), center = Offset(x - lean, cy + ry * 0.7f), radius = rx * 0.7f),
-                Offset(x - rx - lean, cy - ry), Size(rx * 2, ry * 2),
-            )
-            // specular highlight, top-left
-            drawOval(
-                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.75f), Color.Transparent), center = Offset(x - lean - rx * 0.35f, cy - ry * 0.5f), radius = r * 0.55f),
-                Offset(x - rx - lean, cy - ry), Size(rx * 2, ry * 2),
-            )
+            // solid white knob over the lens, fading out as it turns to glass
+            drawRect(Color.White.copy(alpha = 1f - glass), r.topLeft, r.size)
         }
-        drawOval(
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.55f)), startY = cy - ry, endY = cy + ry),
-            Offset(x - rx - lean, cy - ry), Size(rx * 2, ry * 2), style = Stroke(1.3.dp.toPx()),
+        drawRoundRect(
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.2f), Color.White.copy(alpha = 0.6f)), startY = r.top, endY = r.bottom),
+            r.topLeft, r.size, CornerRadius(h), style = Stroke(1.2.dp.toPx()), alpha = glass,
         )
     }
 }

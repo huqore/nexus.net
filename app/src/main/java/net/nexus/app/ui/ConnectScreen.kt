@@ -19,6 +19,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,7 +74,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import net.nexus.app.auth.SubscriptionNotifier
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -249,7 +249,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             // Adaptive: shorter phones get a smaller power button so nothing slides under the bottom bar.
             // Same grid in every style (owner's rule): only materials/colours differ.
             // Same grid with either bar (owner): the compact bar only trims the bottom gap a little
-            val buttonSize = 240.dp
+            val buttonSize = 252.dp
             Spacer(Modifier.height(32.dp))
             Box(Modifier.crumbly()) { Header() }
             Spacer(Modifier.weight(1f))
@@ -257,7 +257,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                 val p = c.positionInRoot(); slotPos = Offset(p.x - rootPos[0], p.y - rootPos[1])
             }) else Box(Modifier.crumbly()) { PowerButton(
                 status = status, isSecretRgb = settings.appTheme == AppTheme.SECRET_RGB, buttonSize = buttonSize,
-                m3Shape = settings.m3ButtonShape, glassShape = settings.glassButtonShape, pressEffect = settings.pressEffect,
+                m3Shape = ButtonShapes.pickable(settings.m3ButtonShape), glassShape = settings.glassButtonShape, pressEffect = settings.pressEffect,
             ) {
                 HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE)
                 onToggle()
@@ -279,18 +279,20 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                 HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                 onAddServers()
             } }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // M3: server card and the two tiles read as one segmented group (big outer, small inner corners)
+            val m3Group = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
+            Spacer(Modifier.height(if (m3Group) 4.dp else 14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (m3Group) 4.dp else 14.dp)) {
                 InfoTile(
                     Modifier.weight(1f).crumbly(), Icons.Filled.BarChart, stringResource(R.string.speed_label),
-                    speedValue, speedTesting, onClick = {
+                    speedValue, speedTesting, m3Corners = M3Corners(8f, 8f, 28f, 8f), onClick = {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.runSpeedTest()
                     },
                 )
                 InfoTile(
                     Modifier.weight(1f).crumbly(), Icons.Filled.AccessTime, stringResource(R.string.ping_label),
-                    pingValue, selected != null && selected.id in pinging, onClick = {
+                    pingValue, selected != null && selected.id in pinging, m3Corners = M3Corners(8f, 8f, 8f, 28f), onClick = {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.checkSelected()
                     },
@@ -656,12 +658,15 @@ private fun SessionTimerBadge(
     duration: String,
     modifier: Modifier = Modifier
 ) {
-    val shape = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) RoundedCornerShape(percent = 50) else nxCardShape(16.dp)
+    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
+    val shape = if (NX.style != net.nexus.app.data.DesignStyle.FLUENT) RoundedCornerShape(percent = 50) else nxCardShape(16.dp)
     Row(
         modifier = modifier
             .clip(shape)
-            .background(NX.card.copy(alpha = 0.85f))
-            .nxBorder(shape)
+            .then(
+                if (m3) Modifier.background(NX.md3.secondaryContainer)
+                else Modifier.background(NX.card.copy(alpha = 0.85f)).nxBorder(shape)
+            )
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -669,14 +674,14 @@ private fun SessionTimerBadge(
         Icon(
             Icons.Filled.Schedule,
             contentDescription = null,
-            tint = NX.accentLight,
+            tint = if (m3) NX.md3.onSecondaryContainer else NX.accentLight,
             modifier = Modifier.size(15.dp)
         )
         Text(
             text = duration,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = NX.text,
+            color = if (m3) NX.md3.onSecondaryContainer else NX.text,
             // tabular figures only here: the running seconds keep their width and don't wobble
             style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
         )
@@ -690,11 +695,16 @@ private fun ServerCard(
     isConnected: Boolean,
     onClick: () -> Unit
 ) {
-    val shape = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) RoundedCornerShape(percent = 50) else RoundedCornerShape(22.dp)
+    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val shape = when {
+        NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS -> RoundedCornerShape(percent = 50)
+        m3 -> m3PressShape(M3Corners(28f, 28f, 8f, 8f), isPressed)
+        else -> RoundedCornerShape(22.dp)
+    }
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
+        targetValue = if (isPressed && !m3) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
         label = "serverCardPress"
     )
@@ -708,8 +718,7 @@ private fun ServerCard(
                 scaleY = pressScale
             }
             .clip(shape)
-            .background(NX.card)
-            .nxBorder(shape)
+            .then(if (m3) Modifier.background(NX.md3.surfaceContainerHigh) else Modifier.background(NX.card).nxBorder(shape))
             .clickable(
                 interactionSource = interactionSource,
                 indication = nxIndication(),
@@ -719,8 +728,8 @@ private fun ServerCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isAuto && !isConnected) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(NX.iconBtn), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Bolt, contentDescription = null, tint = NX.accent, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).background(if (m3) NX.md3.primaryContainer else NX.iconBtn), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Bolt, contentDescription = null, tint = if (m3) NX.md3.onPrimaryContainer else NX.accent, modifier = Modifier.size(24.dp))
             }
         } else if (selected != null) {
             FlagBox(selected.name, size = 40.dp)
@@ -747,31 +756,38 @@ private fun ServerCard(
                     text,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
+                    color = if (m3) NX.md3.onSurface else androidx.compose.ui.graphics.Color.Unspecified,
                     maxLines = 1,
                 )
                 if (isAuto && !isConnected) {
                     Text(
                         stringResource(R.string.auto_server_desc),
                         fontSize = 12.sp,
-                        color = NX.muted,
+                        color = if (m3) NX.md3.onSurfaceVariant else NX.muted,
                         maxLines = 1
                     )
                 }
             }
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = NX.muted, modifier = Modifier.size(28.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = if (m3) NX.md3.onSurfaceVariant else NX.muted, modifier = Modifier.size(28.dp))
     }
 }
 
 @Composable
 private fun InfoTile(
-    modifier: Modifier, icon: ImageVector, label: String, value: String, loading: Boolean, onClick: () -> Unit,
+    modifier: Modifier, icon: ImageVector, label: String, value: String, loading: Boolean,
+    m3Corners: M3Corners = M3Corners(22f, 22f, 22f, 22f), onClick: () -> Unit,
 ) {
-    val shape = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) RoundedCornerShape(36.dp) else RoundedCornerShape(22.dp)
+    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val shape = when {
+        NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS -> RoundedCornerShape(36.dp)
+        m3 -> m3PressShape(m3Corners, isPressed)
+        else -> RoundedCornerShape(22.dp)
+    }
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
+        targetValue = if (isPressed && !m3) 0.96f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
         label = "infoTilePress"
     )
@@ -784,8 +800,7 @@ private fun InfoTile(
                 scaleY = pressScale
             }
             .clip(shape)
-            .background(NX.card)
-            .nxBorder(shape)
+            .then(if (m3) Modifier.background(NX.md3.surfaceContainerHigh) else Modifier.background(NX.card).nxBorder(shape))
             .clickable(
                 interactionSource = interactionSource,
                 indication = nxIndication(),
@@ -794,13 +809,15 @@ private fun InfoTile(
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = NX.accent, modifier = Modifier.size(28.dp))
+        if (m3) Box(Modifier.size(40.dp).clip(CircleShape).background(NX.md3.secondaryContainer), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = NX.md3.onSecondaryContainer, modifier = Modifier.size(22.dp))
+        } else Icon(icon, null, tint = NX.accent, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f, fill = false)) {
-            Text(label, color = NX.muted, fontSize = 12.sp, maxLines = 1)
+            Text(label, color = if (m3) NX.md3.onSurfaceVariant else NX.muted, fontSize = 12.sp, maxLines = 1)
             Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
                 if (loading) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NX.accent)
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = if (m3) NX.md3.primary else NX.accent)
                 } else {
                     AnimatedContent(
                         targetState = value,
@@ -814,6 +831,7 @@ private fun InfoTile(
                             targetVal,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
+                            color = if (m3) NX.md3.onSurface else androidx.compose.ui.graphics.Color.Unspecified,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -1059,4 +1077,20 @@ private fun ExpressivePowerShape(connected: Boolean, connecting: Boolean, angle:
             }
         }
     }
+}
+
+
+/** Corner radii (dp) of an M3 segmented piece: top-start, top-end, bottom-start, bottom-end. */
+internal data class M3Corners(val ts: Float, val te: Float, val bs: Float, val be: Float)
+
+/** M3 Expressive press feedback: all corners round out to 20 dp while pressed, then spring back. */
+@Composable
+internal fun m3PressShape(c: M3Corners, pressed: Boolean): androidx.compose.ui.graphics.Shape {
+    val spec = spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.6f, stiffness = 700f)
+    fun t(v: Float) = if (pressed) 20.dp else v.dp
+    val a by animateDpAsState(t(c.ts), spec, label = "c1")
+    val b by animateDpAsState(t(c.te), spec, label = "c2")
+    val d by animateDpAsState(t(c.bs), spec, label = "c3")
+    val e by animateDpAsState(t(c.be), spec, label = "c4")
+    return RoundedCornerShape(topStart = a, topEnd = b, bottomStart = d, bottomEnd = e)
 }

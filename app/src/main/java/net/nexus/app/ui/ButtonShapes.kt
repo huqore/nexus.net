@@ -20,6 +20,9 @@ import kotlin.math.sin
 object ButtonShapes {
     const val SAMPLES = 360
     const val DROP = "drop"
+    const val LIVE = "live"
+    /** What the live shape morphs through, one after another. */
+    val LIVE_CYCLE = listOf("cookie12", "sunny", "clover8", "cookie6", "flower", "soft_burst", "cookie4", "clover4", "cookie9", "squircle")
 
     class Def(val id: String, val ru: String, val en: String, val smooth: Int = 0, val fn: (Float) -> Float)
 
@@ -38,7 +41,9 @@ object ButtonShapes {
         Def("cookie9", "Печенье 9", "Cookie 9") { 1f + 0.08f * cos(9 * it - PI.toFloat() / 2f) },
         Def("cookie6", "Печенье 6", "Cookie 6") { 1f + 0.1f * cos(6 * it) },
         Def("cookie4", "Печенье 4", "Cookie 4") { 1f + 0.13f * cos(4 * it) },
-        Def("circle", "Круг", "Circle") { 1f },
+        // "live": never sits still, it keeps morphing through the shapes in LIVE_CYCLE (see rememberShapeMorph)
+        Def(LIVE, "Живая", "Live") { 1f + 0.065f * cos(12 * it) },
+        Def("circle", "Круг", "Circle") { 1f }, // no longer offered; onboarding still uses it
         Def("sunny", "Солнце", "Sunny", smooth = 3) { 0.88f + 0.12f * peak(it, 8, 2f) },
         Def("very_sunny", "Яркое солнце", "Very sunny", smooth = 3) { 0.74f + 0.26f * peak(it, 8, 1.6f) },
         Def("burst", "Вспышка", "Burst", smooth = 2) { 0.74f + 0.26f * peak(it, 12, 3f) },
@@ -58,7 +63,11 @@ object ButtonShapes {
     val all: List<Def> get() = library.take(5)
 
     /** A saved id that is no longer offered falls back to the default. */
-    fun pickable(id: String): String = if (all.any { it.id == id }) id else all.first().id
+    fun pickable(id: String): String = when {
+        all.any { it.id == id } -> id
+        id == "circle" -> LIVE // the old circle choice became the live shape
+        else -> all.first().id
+    }
 
     fun def(id: String): Def = library.firstOrNull { it.id == id } ?: library.first()
 

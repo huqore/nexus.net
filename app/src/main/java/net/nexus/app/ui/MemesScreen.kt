@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -171,7 +170,9 @@ private fun CasinoSection(vm: MainViewModel) {
         }
         loading = false
     }
-    LaunchedEffect(tgId) { reload() }
+    // wait for the screen's slide-in to finish: the answer re-lays out the section, and doing that
+    // mid-transition was the short hitch when opening Memes
+    LaunchedEffect(tgId) { kotlinx.coroutines.delay(420); reload() }
 
     fun reasonText(r: String?, nextAt: Long): String = when (r) {
         "no_sub" -> AppLang.t("Нужна активная подписка", "An active subscription is needed")
@@ -324,7 +325,8 @@ private fun CasinoSection(vm: MainViewModel) {
                         if (reset > 0) append(AppLang.t(" · крутки обновятся ", " · spins reset ") + SimpleDateFormat("d MMM, HH:mm", Locale.getDefault()).format(Date(reset)))
                     }
                 }
-                if (info != null) Text(info, color = NX.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                // the line is always there (empty while loading) so the section never changes height
+                Text(info ?: "", color = NX.muted, fontSize = 12.sp, textAlign = TextAlign.Center, minLines = 1, modifier = Modifier.fillMaxWidth())
             }
         }
     }

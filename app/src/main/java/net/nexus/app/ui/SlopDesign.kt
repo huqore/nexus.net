@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -133,4 +134,60 @@ fun SlopBadge() {
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         )
     }
+}
+
+/** Slop design swaps every icon for an emoji; the rest of the time this is just the Material icon. */
+private val SlopEmoji = mapOf(
+    "AcUnit" to "❄️", "AccessTime" to "⏰", "Add" to "➕", "Animation" to "🎬", "Apps" to "📱",
+    "ArrowBack" to "👈", "ArrowForward" to "👉", "AutoAwesome" to "✨", "BarChart" to "📊", "Bolt" to "⚡",
+    "Campaign" to "📣", "Casino" to "🎰", "Check" to "✅", "CheckCircle" to "✅", "Close" to "❌",
+    "DataUsage" to "📈", "Devices" to "📱", "Diamond" to "💎", "Dns" to "🗄️", "Download" to "⬇️",
+    "EmojiEvents" to "🏆", "ErrorOutline" to "⚠️", "Event" to "📅", "Favorite" to "❤️", "FileDownload" to "📥",
+    "FileUpload" to "📤", "HelpOutline" to "❓", "Home" to "🏠", "HourglassTop" to "⏳", "KeyboardArrowRight" to "👉",
+    "Language" to "🌐", "LocalFireDepartment" to "🔥", "Lock" to "🔒", "Logout" to "🚪", "OpenInNew" to "🔗",
+    "Palette" to "🎨", "PowerSettingsNew" to "🔌", "Public" to "🌍", "Refresh" to "🔄", "Schedule" to "⏰",
+    "Security" to "🛡️", "Send" to "🚀", "Settings" to "⚙️", "Shield" to "🛡️", "Spa" to "🌸",
+    "SportsEsports" to "🎮", "Star" to "⭐", "SystemUpdate" to "📲", "TouchApp" to "👆", "Visibility" to "👀",
+    "VisibilityOff" to "🙈", "Wallpaper" to "🖼️", "Wifi" to "📶",
+)
+
+@Composable
+private fun SlopEmojiIcon(emoji: String, modifier: Modifier) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        val fs = with(androidx.compose.ui.platform.LocalDensity.current) { (minOf(maxWidth, maxHeight) * 0.8f).toSp() }
+        Text(emoji, fontSize = fs, lineHeight = fs, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+fun Icon(
+    imageVector: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = androidx.compose.material3.LocalContentColor.current,
+) {
+    if (Memes.slop) SlopEmojiIcon(SlopEmoji[imageVector.name.substringAfterLast('.')] ?: "✨", modifier)
+    else androidx.compose.material3.Icon(imageVector, contentDescription, modifier, tint)
+}
+
+@Composable
+fun Icon(
+    painter: androidx.compose.ui.graphics.painter.Painter,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = androidx.compose.material3.LocalContentColor.current,
+) {
+    if (Memes.slop) SlopEmojiIcon("✨", modifier)
+    else androidx.compose.material3.Icon(painter, contentDescription, modifier, tint)
+}
+
+@Composable
+fun Icon(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = androidx.compose.material3.LocalContentColor.current,
+) {
+    if (Memes.slop) SlopEmojiIcon("✨", modifier)
+    else androidx.compose.material3.Icon(bitmap, contentDescription, modifier, tint)
 }

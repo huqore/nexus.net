@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -132,7 +131,7 @@ fun CreditsScreen(onBack: () -> Unit) {
                 ) { open(net.nexus.app.data.ApiHosts.siteUrl()) }
                 Planet(
                     label = AppLang.t("Бот", "Bot"), sub = "@NEXUSnet_robot",
-                    tone = 1, indent = 120.dp, phase = 1.7f,
+                    tone = 1, indent = 72.dp, phase = 1.7f,
                 ) { open("https://t.me/NEXUSnet_robot") }
             }
         }
@@ -282,8 +281,8 @@ private fun Planet(label: String, sub: String, tone: Int, indent: Dp, phase: Flo
         }
         Spacer(Modifier.width(6.dp))
         Column {
-            Text(label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NX.text)
-            Text(sub, fontSize = 13.sp, color = NX.muted)
+            Text(label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NX.text, maxLines = 1, softWrap = false)
+            Text(sub, fontSize = 13.sp, color = NX.muted, maxLines = 1, softWrap = false)
         }
     }
 }
