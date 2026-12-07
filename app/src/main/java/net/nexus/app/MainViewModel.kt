@@ -493,17 +493,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- settings ----------
 
-    fun setSplitMode(m: SplitMode) = updateSettings { it.copy(splitMode = m) }
-    fun toggleSplitApp(pkg: String) =
+    fun setSplitMode(m: SplitMode) { updateSettings { it.copy(splitMode = m) }; reapplyTunnel() }
+    fun toggleSplitApp(pkg: String) {
         updateSettings { it.copy(splitApps = if (pkg in it.splitApps) it.splitApps - pkg else it.splitApps + pkg) }
-    fun setSplitApps(apps: Set<String>) = updateSettings { it.copy(splitApps = apps) }
+        reapplyTunnel()
+    }
+    fun setSplitApps(apps: Set<String>) { updateSettings { it.copy(splitApps = apps) }; reapplyTunnel() }
+
+    private var reapplyJob: Job? = null
+
+    /**
+     * Which apps go around the VPN is fixed when the tunnel is built, so a change made while
+     * connected (Russian apps direct, split tunnelling) only took effect on the next connect and
+     * looked broken. Rebuild the tunnel on the same server; a short debounce batches quick taps.
+     */
+    private fun reapplyTunnel() {
+        val active = VpnState.status.value == VpnStatus.CONNECTED || NexusVpnService.instance?.isConnected == true
+        if (!active) return
+        reapplyJob?.cancel()
+        reapplyJob = viewModelScope.launch(Dispatchers.Main) {
+            delay(700)
+            if (VpnState.status.value != VpnStatus.CONNECTED && NexusVpnService.instance?.isConnected != true) return@launch
+            val id = if (VpnState.isAutoSelected.value) Store.AUTO_SERVER_ID
+                else VpnState.serverId.value ?: settings.value.selectedServerId ?: return@launch
+            NexusVpnService.start(getApplication(), id)
+        }
+    }
     fun setTestUrl(url: String) = updateSettings { it.copy(testUrl = url.trim().ifEmpty { Settings().testUrl }) }
     fun setFontScale(scale: Float) = updateSettings { it.copy(fontScale = scale) }
     fun setAutoCheckUpdates(enabled: Boolean) = updateSettings { it.copy(autoCheckUpdates = enabled) }
     fun setAutoConnectOnBoot(enabled: Boolean) = updateSettings { it.copy(autoConnectOnBoot = enabled) }
     fun setHapticIntensity(intensity: net.nexus.app.data.HapticIntensity) = updateSettings { it.copy(hapticIntensity = intensity) }
     fun setKillSwitch(enabled: Boolean) = updateSettings { it.copy(killSwitch = enabled) }
-    fun setBypassRussianApps(enabled: Boolean) = updateSettings { it.copy(bypassRussianApps = enabled) }
+    fun setBypassRussianApps(enabled: Boolean) { updateSettings { it.copy(bypassRussianApps = enabled) }; reapplyTunnel() }
     fun setAutoNetworkSwitch(enabled: Boolean) {
         updateSettings { it.copy(autoNetworkSwitch = enabled) }
         store.autoLockedServerId = null // re-pick for the current network next time Auto connects

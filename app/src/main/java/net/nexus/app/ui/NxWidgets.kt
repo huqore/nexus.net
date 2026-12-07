@@ -252,9 +252,10 @@ fun NxColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: B
 
 /**
  * Shared pointer handling. Only the thumb can be grabbed: a touch anywhere else on the track is left
- * to the list, so scrolling past a slider never changes a colour by accident. The grab keeps the
- * finger's offset from the thumb (no jump), and once the finger slides well off the slider vertically
- * the thumb stops and the gesture is released.
+ * to the list, so scrolling past a slider never changes a colour by accident (a small margin around
+ * the thumb still counts as a grab). The grab keeps the finger's offset from the thumb (no jump) and
+ * then holds the gesture until the finger lifts: moving up or down never hands it to the list, only
+ * the horizontal position drives the value.
  */
 private fun Modifier.sliderInput(
     range: ClosedFloatingPointRange<Float>,
@@ -272,20 +273,17 @@ private fun Modifier.sliderInput(
     }
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = true)
-        val grab = 26.dp.toPx()
+        val grab = 32.dp.toPx()
         if (abs(down.position.x - thumbX()) > grab) return@awaitEachGesture // not on the thumb
         down.consume()
         val offset = down.position.x - thumbX()
         onDrag(true)
         val vt = VelocityTracker()
         vt.addPosition(down.uptimeMillis, down.position)
-        val leave = size.height / 2f + 36.dp.toPx()
         while (true) {
             val ev = awaitPointerEvent()
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
             if (!ch.pressed) break
-            // finger slid off the slider: freeze the thumb where it is and let go
-            if (abs(ch.position.y - size.height / 2f) > leave) break
             ch.consume()
             vt.addPosition(ch.uptimeMillis, ch.position)
             onVelocity(vt.calculateVelocity().x)

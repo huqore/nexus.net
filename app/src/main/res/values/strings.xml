@@ -416,4 +416,18 @@
     <string name="widget_strip_description">Server, session time and a quick server switch</string>
     <string name="widget_panel_description">Status, session time, connect, next server and auto-select</string>
     <string name="widget_no_servers">No servers yet: open the app</string>
+    <!-- 5.0 what's new tour -->
+    <string name="wn_skip">Skip</string>
+    <string name="wn_next">Next</string>
+    <string name="wn_go">Let\'s go</string>
+    <string name="wn_t0">NEXUS.net 5.0</string>
+    <string name="wn_b0">The biggest update ever. The whole app has been redrawn, here is what\'s new in 30 seconds</string>
+    <string name="wn_t1">Three styles</string>
+    <string name="wn_b1">Material 3, Liquid Glass and Fluent. Each one has its own shapes, motion and background. Switch in Settings → Appearance</string>
+    <string name="wn_t2">Your own theme</string>
+    <string name="wn_b2">Any colour, background, particles and power button shape. The \"Live\" shape changes by itself</string>
+    <string name="wn_t3">Home screen widgets</string>
+    <string name="wn_b3">Any size, from a 1×1 button to a full panel: connect, session timer, next server and auto-select</string>
+    <string name="wn_t4">Everything is in place</string>
+    <string name="wn_b4">Servers, subscription and settings are where you left them. Tap the button and you\'re online</string>
 </resources>

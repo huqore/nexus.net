@@ -65,7 +65,9 @@ object RussianApps {
         "ru.mts.", "ru.megafon.", "ru.beeline.", "ru.tele2.", "ru.t2.", "ru.rt.", "com.yota.",
         // Transport, streaming, delivery
         "ru.rzd.", "ru.aeroflot", "ru.tutu.", "ru.dublgis.", "ru.mosmetro", "ru.ivi.", "ru.rutube.", "ru.kion",
-        "ru.dodopizza", "ru.samokat", "ru.cdek", "ru.russianpost",
+        "ru.dodopizza", "ru.samokat", "ru.cdek", "ru.russianpost", "com.octopod.russianpost",
+        // Payments, housing, jobs (Mir Pay / SBPay, Magnit, DomClick, Cian, hh.ru)
+        "ru.nspk.", "ru.tander.", "ru.domclick.", "ru.cian.", "ru.hh.", "ru.kinopoisk",
     )
 
     fun isRussian(pkg: String): Boolean = pkg in PACKAGES || PREFIXES.any { pkg.startsWith(it) }
