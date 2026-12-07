@@ -218,14 +218,6 @@ class MainActivity : AppCompatActivity() {
                         CatRabbitsOverlay()
                         LagsOverlay(onCloseApp = { finish() })
                     }
-                    // One-time "what's new in 5.0" tour, after sign-in (new installs and updates alike)
-                    var showTour by remember { mutableStateOf(net.nexus.app.ui.WhatsNew.shouldShow(ctx)) }
-                    if (tgUser != null && showTour) {
-                        net.nexus.app.ui.WhatsNewTour(
-                            onTick = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK) },
-                            onDone = { net.nexus.app.ui.WhatsNew.markSeen(ctx); showTour = false },
-                        )
-                    }
                     UpdateDialog(state = updateState, vm = vm, onConnect = ::toggleVpn)
                     TelegramAuthDialog(state = tgAuthState, vm = vm)
                 }
