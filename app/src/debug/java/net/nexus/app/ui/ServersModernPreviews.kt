@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Wifi
 import net.nexus.app.data.AppTheme
 import net.nexus.app.data.DesignStyle
 import net.nexus.app.data.Server
@@ -34,7 +36,10 @@ private fun ServersShowcase(style: DesignStyle, theme: AppTheme, fontScale: Floa
             val wifi = listOf(s("Нидерланды", 150), s("Швеция", 1340), s("Эстония", -1), s("Албания", -2), s("Финляндия", 83))
             val wl = listOf(s("Германия LTE #1", 485), s("Финляндия LTE #2", 1234))
             (wifi + wl).forEach { played += it.id }
-            Column(verticalArrangement = Arrangement.spacedBy(if (style == DesignStyle.LIQUID_GLASS) 8.dp else 4.dp)) {
+            val gap = if (style == DesignStyle.LIQUID_GLASS) 8.dp else 4.dp
+            // same headers and spacing as the real grid (header item + 4 dp bottom pad, WL header 18 dp top)
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                GroupHeader(androidx.compose.material.icons.Icons.Filled.Wifi, net.nexus.app.R.string.wifi_category, Modifier.padding(bottom = 4.dp))
                 wifi.chunked(2).forEachIndexed { r, row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (style == DesignStyle.LIQUID_GLASS) 8.dp else 4.dp)) {
                         row.forEachIndexed { c, srv ->
@@ -47,7 +52,8 @@ private fun ServersShowcase(style: DesignStyle, theme: AppTheme, fontScale: Floa
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            GroupHeader(androidx.compose.material.icons.Icons.Filled.Shield, net.nexus.app.R.string.wl_bypass_category, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 wl.forEachIndexed { i, srv ->
                     ModernServerTile(srv, selected = i == 0, pinging = false, index = i, total = 2, tall = true, played = played, modifier = Modifier.weight(1f)) {}
                 }

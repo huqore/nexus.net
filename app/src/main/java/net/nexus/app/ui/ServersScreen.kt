@@ -279,7 +279,7 @@ private fun tileSpan(i: Int, n: Int): Int {
 }
 
 @Composable
-private fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, titleRes: Int, modifier: Modifier = Modifier) {
+internal fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, titleRes: Int, modifier: Modifier = Modifier) {
     val m3 = NX.style == DesignStyle.MATERIAL3
     Row(
         modifier.fillMaxWidth().padding(start = if (m3) 16.dp else 6.dp, bottom = if (m3) 8.dp else 2.dp),

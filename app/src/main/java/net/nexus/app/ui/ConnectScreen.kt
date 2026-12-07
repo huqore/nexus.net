@@ -8,6 +8,10 @@ import net.nexus.app.data.Store
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -263,18 +267,14 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                 onToggle()
             } }
             Spacer(Modifier.height(20.dp))
-            Box(Modifier.crumbly()) { StatusLabel(status) }
-            AnimatedVisibility(
-                visible = connected,
-                enter = fadeIn(tween(300)) + expandVertically(tween(300)),
-                exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.height(10.dp))
-                    Box(Modifier.crumbly()) { SessionTimerBadge(duration = durationText) }
-                }
-            }
+            Box(Modifier.crumbly()) { StatusCapsule(status, if (connected) durationText else null) }
             Spacer(Modifier.weight(1f))
+            // the server card and tiles reach further to the sides than the rest of the column
+            Column(Modifier.fillMaxWidth().padding(horizontal = 0.dp).layout { m, c ->
+                val extra = 10.dp.roundToPx()
+                val p = m.measure(c.copy(minWidth = c.maxWidth + extra * 2, maxWidth = c.maxWidth + extra * 2))
+                layout(c.maxWidth, p.height) { p.place(-extra, 0) }
+            }) {
             Box(Modifier.crumbly()) { ServerCard(selected, isAuto, connected) {
                 HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                 onAddServers()
@@ -297,6 +297,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                         vm.checkSelected()
                     },
                 )
+            }
             }
 
             // Room for the bottom bar. Floating docks (Material You / Liquid Glass) sit higher than
@@ -653,6 +654,75 @@ private fun StatusLabel(status: VpnStatus) {
     }
 }
 
+/**
+ * Status under the power button: one tonal capsule in the theme's colours. Only the dot carries the
+ * state colour (green / yellow / red); while connected the session time slides in after a divider.
+ */
+@Composable
+private fun StatusCapsule(status: VpnStatus, duration: String?) {
+    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
+    val shape = if (NX.style != net.nexus.app.data.DesignStyle.FLUENT) RoundedCornerShape(percent = 50) else nxCardShape(16.dp)
+    val ink = if (m3) NX.md3.onSecondaryContainer else NX.text
+    val dotColor by animateColorAsState(
+        when (status) {
+            VpnStatus.CONNECTED -> NX.green
+            VpnStatus.CONNECTING -> NX.yellow
+            VpnStatus.ERROR -> NX.red
+            VpnStatus.DISCONNECTED -> NX.muted
+        }, tween(350), label = "capsuleDot",
+    )
+    val text = when (status) {
+        VpnStatus.CONNECTED -> R.string.status_connected
+        VpnStatus.CONNECTING -> R.string.status_connecting
+        VpnStatus.ERROR -> R.string.status_error
+        VpnStatus.DISCONNECTED -> R.string.status_disconnected
+    }
+    val dotScale = if (status == VpnStatus.CONNECTING) rememberInfiniteTransition(label = "capsulePulse").animateFloat(
+        0.85f, 1.35f, infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "capsulePulseA",
+    ).value else 1f
+    Row(
+        Modifier
+            .clip(shape)
+            .then(if (m3) Modifier.background(NX.md3.secondaryContainer) else Modifier.background(NX.card.copy(alpha = 0.85f)).nxBorder(shape))
+            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 380f))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).scale(dotScale).clip(CircleShape).background(dotColor))
+        Spacer(Modifier.width(10.dp))
+        AnimatedContent(
+            targetState = text,
+            transitionSpec = {
+                (slideInVertically(tween(260)) { h -> h / 2 } + fadeIn(tween(220)))
+                    .togetherWith(slideOutVertically(tween(200)) { h -> -h / 2 } + fadeOut(tween(180)))
+            },
+            label = "capsuleText",
+        ) { res ->
+            val emoji = when (res) {
+                R.string.status_connected -> "🚀"
+                R.string.status_connecting -> "⚡"
+                R.string.status_error -> "❌"
+                else -> "💤"
+            }
+            Text(slopify(stringResource(res), emoji), color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        AnimatedVisibility(
+            visible = duration != null,
+            enter = fadeIn(tween(250)) + expandHorizontally(tween(300)),
+            exit = fadeOut(tween(180)) + shrinkHorizontally(tween(250)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("  ·  ", color = ink.copy(alpha = 0.5f), fontSize = 16.sp)
+                Text(
+                    duration.orEmpty(), color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    // tabular figures: the running seconds keep their width
+                    style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SessionTimerBadge(
     duration: String,
@@ -724,7 +794,7 @@ private fun ServerCard(
                 indication = nxIndication(),
                 onClick = onClick,
             )
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isAuto && !isConnected) {
@@ -806,10 +876,10 @@ private fun InfoTile(
                 indication = nxIndication(),
                 onClick = onClick,
             )
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (m3) Box(Modifier.size(40.dp).clip(CircleShape).background(NX.md3.secondaryContainer), contentAlignment = Alignment.Center) {
+        if (m3) Box(Modifier.size(44.dp).clip(CircleShape).background(NX.md3.secondaryContainer), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = NX.md3.onSecondaryContainer, modifier = Modifier.size(22.dp))
         } else Icon(icon, null, tint = NX.accent, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(10.dp))
@@ -1026,7 +1096,8 @@ private fun ExpressivePowerShape(connected: Boolean, connecting: Boolean, angle:
     val radii = rememberShapeMorph(shapeId)
     val fill by animateColorAsState(
         when {
-            connected -> NX.md3.primary
+            // a touch softer than pure primary: on the white theme a solid white cookie out-shouted the screen
+            connected -> androidx.compose.ui.graphics.lerp(NX.md3.primary, NX.md3.surface, 0.12f)
             connecting -> NX.md3.primaryContainer
             else -> NX.md3.secondaryContainer
         },
@@ -1054,7 +1125,7 @@ private fun ExpressivePowerShape(connected: Boolean, connecting: Boolean, angle:
         val base = outer - 14.dp.toPx()
         if (connected) {
             drawCircle(
-                Brush.radialGradient(listOf(glow.copy(alpha = 0.28f * pulse), Color.Transparent), radius = outer * 1.15f),
+                Brush.radialGradient(listOf(glow.copy(alpha = 0.2f * pulse), Color.Transparent), radius = outer * 1.15f),
                 radius = outer * 1.15f,
             )
         }

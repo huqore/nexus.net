@@ -164,3 +164,7 @@ private fun OnbHarness(step: Int) {
 @Preview(name = "V5 Onb Lang", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Lang() = OnbHarness(0)
 @Preview(name = "V5 Onb Choice", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Choice() = OnbHarness(1)
 @Preview(name = "V5 Onb Site", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Site() = OnbHarness(2)
+
+// Home in the owner's black theme: connected (status capsule with the timer) and disconnected
+@Preview(name = "S Connect M Black on", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_On() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.BLACK_SCREEN, connected = true)
+@Preview(name = "S Connect M Black off", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_Off() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.BLACK_SCREEN)

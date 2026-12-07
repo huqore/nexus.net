@@ -208,11 +208,27 @@ object TelegramAuthManager {
      * Fast check to see if the device session is still active in RemnaWave.
      * Returns false if the device was kicked / unlinked by user from bot or website.
      */
+    /**
+     * True unless the server says this device was unlinked, and says it twice 4 s apart: a single
+     * "unlinked" can be a moment when the server re-creates the device's card (delete + add), and
+     * acting on it logged the phone out for nothing.
+     */
     suspend fun validateDeviceSession(
         hwid: String,
         username: String? = null,
         telegramId: Long? = null,
         appToken: String = ""
+    ): Boolean {
+        if (checkDeviceSessionOnce(hwid, username, telegramId, appToken)) return true
+        kotlinx.coroutines.delay(4_000)
+        return checkDeviceSessionOnce(hwid, username, telegramId, appToken)
+    }
+
+    private suspend fun checkDeviceSessionOnce(
+        hwid: String,
+        username: String?,
+        telegramId: Long?,
+        appToken: String,
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             val cleanName = username?.removePrefix("@")?.removePrefix("nexus_")?.trim() ?: ""
