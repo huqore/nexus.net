@@ -159,6 +159,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun updateSettings(f: (Settings) -> Settings) {
+        // the stored selection is authoritative (select() saves at once; widgets write it too), so a
+        // server picked on a widget is never overwritten by this in-memory copy
+        reloadSelection()
         settings.update(f)
         store.saveSettings(settings.value)
     }

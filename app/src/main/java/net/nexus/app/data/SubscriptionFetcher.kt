@@ -79,10 +79,15 @@ object SubscriptionFetcher {
         val client = net.nexus.app.auth.TelegramAuthManager.sharedClient.newBuilder()
             .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            // never follow https -> http: the device id headers would go out in cleartext
+            .followSslRedirects(false)
             .apply { if (proxy != null) proxy(proxy).callTimeout(30, java.util.concurrent.TimeUnit.SECONDS) }
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
+            if (!response.request.url.isHttps && !net.nexus.app.security.UrlValidator.isSecureUrl(response.request.url.toString(), allowLoopback = true)) {
+                error("Insecure subscription redirect")
+            }
             // Cap the size without trusting Content-Length
             val peek = response.peekBody(MAX_BYTES.toLong() + 1)
             if (peek.contentLength() > MAX_BYTES) error("response too large")

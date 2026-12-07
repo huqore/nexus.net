@@ -113,6 +113,10 @@ class NexusVpnService : VpnService() {
         stopBridge()
         XrayCore.stopQuietly()
         runCatching { tun?.close() }; tun = null
+        // this start may have marked "connecting" after the stop: the UI must end up disconnected
+        VpnState.disconnected()
+        updateTileState()
+        NexusAppWidgetProvider.updateAllWidgets(this)
     }
 
     /** Stops the native bridge and waits until it has really let go of the TUN (it stops asynchronously). */

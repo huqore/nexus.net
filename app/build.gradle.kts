@@ -48,8 +48,8 @@ android {
         applicationId = "net.nexus.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "5.0.0-beta"
+        versionCode = 68
+        versionName = "5.0.0"
     }
 
     splits {

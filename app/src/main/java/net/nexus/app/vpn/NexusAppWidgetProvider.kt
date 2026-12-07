@@ -75,9 +75,10 @@ object NexusWidgets {
 
     fun updateAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
+        val snap by lazy { runCatching { snapshot(context) }.getOrNull() }
         Kind.entries.forEach { k ->
             val ids = runCatching { manager.getAppWidgetIds(ComponentName(context, k.provider)) }.getOrNull()
-            if (ids != null && ids.isNotEmpty()) render(context, manager, ids, k)
+            if (ids != null && ids.isNotEmpty()) snap?.let { render(context, manager, ids, k, it) }
         }
     }
 
@@ -163,17 +164,38 @@ object NexusWidgets {
         40f to 40f, 110f to 40f, 170f to 40f, 240f to 40f, 110f to 100f, 240f to 100f,
     )
 
+    /** Everything a widget shows, read once per refresh (not once per size variant). */
+    private class Snapshot(
+        val settings: net.nexus.app.data.Settings,
+        val servers: List<Server>,
+        val needsPermission: Boolean,
+    )
+
+    private fun snapshot(context: Context): Snapshot {
+        val store = Store(context)
+        return Snapshot(
+            store.loadSettings(),
+            store.loadProviders().flatMap { it.servers },
+            VpnService.prepare(context) != null,
+        )
+    }
+
     fun render(context: Context, manager: AppWidgetManager, ids: IntArray, kind: Kind) {
+        val snap = runCatching { snapshot(context) }.getOrNull() ?: return
+        render(context, manager, ids, kind, snap)
+    }
+
+    private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, kind: Kind, snap: Snapshot) {
         ids.forEach { id ->
             runCatching {
                 val views = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    RemoteViews(breakpoints.associate { (w, h) -> android.util.SizeF(w, h) to build(context, variantFor(w, h)) })
+                    RemoteViews(breakpoints.associate { (w, h) -> android.util.SizeF(w, h) to build(context, variantFor(w, h), snap) })
                 } else {
                     // older launchers: pick from the reported size (portrait: min width x max height)
                     val o = manager.getAppWidgetOptions(id)
                     val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                     val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-                    build(context, if (w > 0 && h > 0) variantFor(w.toFloat(), h.toFloat()) else Variant(kind))
+                    build(context, if (w > 0 && h > 0) variantFor(w.toFloat(), h.toFloat()) else Variant(kind), snap)
                 }
                 manager.updateAppWidget(id, views)
             }
@@ -182,23 +204,21 @@ object NexusWidgets {
 
     private fun color(context: Context, id: Int) = ContextCompat.getColor(context, id)
 
-    private fun build(context: Context, variant: Variant): RemoteViews {
+    private fun build(context: Context, variant: Variant, snap: Snapshot): RemoteViews {
         val kind = variant.kind
         val v = RemoteViews(context.packageName, kind.layout)
-        val store = Store(context)
-        val settings = store.loadSettings()
+        val settings = snap.settings
+        val selected = snap.servers.firstOrNull { it.id == settings.selectedServerId }
         val status = VpnState.status.value
         val on = status == VpnStatus.CONNECTED
         val busy = status == VpnStatus.CONNECTING
         val isAuto = settings.selectedServerId == null || settings.selectedServerId == Store.AUTO_SERVER_ID
-        val hasServers = isAuto && store.loadProviders().any { it.servers.isNotEmpty() } ||
-            (!isAuto && store.findServer(settings.selectedServerId) != null)
+        val hasServers = if (isAuto) snap.servers.isNotEmpty() else selected != null
 
         val serverName = when {
             isAuto && (on || busy) && VpnState.serverName.value != null -> cleanServerName(VpnState.serverName.value!!)
             isAuto -> context.getString(R.string.auto_server_title)
-            else -> store.findServer(settings.selectedServerId)?.let { cleanServerName(it.name) }
-                ?: context.getString(R.string.choose_server)
+            else -> selected?.let { cleanServerName(it.name) } ?: context.getString(R.string.choose_server)
         }
         val statusText = context.getString(
             when (status) {
@@ -218,7 +238,7 @@ object NexusWidgets {
             else -> R.drawable.widget_dot_gray
         }
         // permission still missing: the power button opens the app, which asks for it and connects
-        val needsPermission = !on && !busy && VpnService.prepare(context) != null
+        val needsPermission = !on && !busy && snap.needsPermission
         val togglePi = if (needsPermission) PendingIntent.getActivity(
             context, 10, appIntent(context, connect = true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

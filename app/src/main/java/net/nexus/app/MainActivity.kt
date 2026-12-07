@@ -38,7 +38,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleDeepLink(intent)
+        // a recreated activity (rotation, colour change) gets its old intent again: handle it once
+        if (savedInstanceState == null) handleDeepLink(intent)
         Memes.init(this)
         net.nexus.app.ui.Perf.init(this)
         enableEdgeToEdge()
@@ -123,7 +124,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // Widget power button without VPN permission: ask for it here and connect (once per tap).
-                var widgetConnectDone by rememberSaveable { mutableStateOf(0) }
+                // same lifetime as widgetConnect (this activity instance), so the counters never drift
+                var widgetConnectDone by remember { mutableStateOf(0) }
                 LaunchedEffect(widgetConnect, tgUser != null) {
                     if (widgetConnect > widgetConnectDone && tgUser != null) {
                         widgetConnectDone = widgetConnect
