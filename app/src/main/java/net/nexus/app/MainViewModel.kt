@@ -62,6 +62,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val refreshing = MutableStateFlow<Set<String>>(emptySet())
     val pinging = MutableStateFlow<Set<String>>(emptySet())
+    /**
+     * Servers measured in this app session. Stored pings survive restarts (Auto uses them), but on
+     * screen an old value looked like a fresh ping nobody ran (hours old, other network): only
+     * pings measured since the app started are shown.
+     */
+    val freshPings = MutableStateFlow<Set<String>>(emptySet())
     val isPingCooldownActive = MutableStateFlow(false)
     private var pingLockUntil = 0L
     private var pingLockJob: Job? = null
@@ -465,6 +471,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         // Always the fresh result: keeping the last good value hid every new measurement
                         // (a server showed the same 73 ms all day). Refreshes keep it via mergeServers.
                         providers.update { l -> l.map { p -> p.copy(servers = p.servers.map { if (it.id == s.id) it.copy(pingMs = ms) else it }) } }
+                        freshPings.update { it + s.id }
                         pinging.update { it - s.id }
                         s.id to ms
                     }

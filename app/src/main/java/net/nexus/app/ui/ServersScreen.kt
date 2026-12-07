@@ -95,6 +95,7 @@ fun ServersScreen(vm: MainViewModel) {
     val providers by vm.providers.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pinging by vm.pinging.collectAsStateWithLifecycle()
+    val freshPings by vm.freshPings.collectAsStateWithLifecycle()
 
     val ctx = LocalContext.current
     val allServers = remember(providers) { providers.flatMap { it.servers } }
@@ -218,7 +219,7 @@ fun ServersScreen(vm: MainViewModel) {
                 }
                 if (modern) itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(if (regular.size % 2 == 1 && i == regular.lastIndex) 2 else 1) }) { i, s ->
                     ModernServerTile(
-                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = regular.size, tall = false, played = played,
                         modifier = Modifier.crumbly(),
                     ) {
@@ -227,7 +228,7 @@ fun ServersScreen(vm: MainViewModel) {
                     }
                 } else itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, regular.size)) }) { i, s ->
                     ServerTile(
-                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         modifier = Modifier.animateItem().crumbly(), wide = false,
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
@@ -241,7 +242,7 @@ fun ServersScreen(vm: MainViewModel) {
                 }
                 if (modern) itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(if (wl.size % 2 == 1 && i == wl.lastIndex) 2 else 1) }) { i, s ->
                     ModernServerTile(
-                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = wl.size, tall = true, played = played,
                         modifier = Modifier.crumbly(),
                     ) {
@@ -250,7 +251,7 @@ fun ServersScreen(vm: MainViewModel) {
                     }
                 } else itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, wl.size)) }) { i, s ->
                     ServerTile(
-                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         modifier = Modifier.animateItem().crumbly(), wide = false,
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)

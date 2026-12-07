@@ -295,7 +295,9 @@ fun ModernServerTile(
         Column(Modifier.weight(1f)) {
             Text(title, color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // fixed height: the line keeps its size whether it shows a ping, "measuring" or nothing,
+            // so tiles never shrink or jump while a ping runs
+            Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (lteNum != null) {
                     Text(
                         "LTE $lteNum", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1,
@@ -312,20 +314,42 @@ fun ModernServerTile(
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                if (pinging) {
-                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = dim)
-                } else {
-                    val ms = server.pingMs
-                    if (ms >= 0) {
-                        val dot by animateColorAsState(
-                            when { ms < 250 -> NX.green; ms < 500 -> NX.yellow; else -> NX.red }, tween(300), label = "pingDot",
-                        )
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(pingText(ms), color = dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                }
+                PingLabel(server.pingMs, pinging, dim, Modifier.weight(1f))
             }
+        }
+    }
+}
+
+/**
+ * Ping on a tile: a coloured dot and the value. While measuring, the dot pulses and the old value
+ * (or a dash) stays dimmed, same size, so nothing jumps. The value always fits: "1234 ms" becomes
+ * "1,2 s", and if even "109 ms" is too wide (LTE chip + large font) the unit is dropped.
+ */
+@Composable
+private fun PingLabel(ms: Int, measuring: Boolean, color: Color, modifier: Modifier) {
+    val pulse = if (measuring) rememberInfiniteTransition(label = "pingPulse").animateFloat(
+        0.25f, 1f, infiniteRepeatable(tween(600), androidx.compose.animation.core.RepeatMode.Reverse), label = "pingPulseA",
+    ) else null
+    val dot by animateColorAsState(
+        when { measuring || ms < 0 -> color.copy(alpha = 0.6f); ms < 250 -> NX.green; ms < 500 -> NX.yellow; else -> NX.red },
+        tween(300), label = "pingDot",
+    )
+    val textAlpha by animateFloatAsState(if (measuring) 0.45f else 1f, tween(250), label = "pingTextA")
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (ms >= 0 || measuring) {
+            Box(Modifier.size(6.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(dot))
+            Spacer(Modifier.width(4.dp))
+        }
+        val style = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        val full = pingText(ms)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val max = constraints.maxWidth
+            val shown = remember(full, max) {
+                listOf(full, full.replace(" ", ""), full.substringBefore(' '))
+                    .firstOrNull { measurer.measure(it, style, maxLines = 1).size.width <= max } ?: full.substringBefore(' ')
+            }
+            Text(shown, color = color.copy(alpha = color.alpha * textAlpha), style = style, maxLines = 1, softWrap = false)
         }
     }
 }
