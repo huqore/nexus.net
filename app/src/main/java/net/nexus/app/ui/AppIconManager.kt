@@ -25,8 +25,8 @@ object AppIconManager {
         }
 
         // 2. Disable all other aliases
-        AppIcon.entries.filter { it != targetIcon }.forEach { icon ->
-            val component = ComponentName(packageName, icon.aliasName)
+        (AppIcon.entries.filter { it != targetIcon }.map { it.aliasName } + AppIcon.retiredAliases).forEach { alias ->
+            val component = ComponentName(packageName, alias)
             try {
                 if (pm.getComponentEnabledSetting(component) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
                     pm.setComponentEnabledSetting(
@@ -43,13 +43,14 @@ object AppIconManager {
 
     /** The picture of the launcher icon the user picked (used in notifications and the picker). */
     fun avatarRes(icon: AppIcon): Int = when (icon) {
-        AppIcon.DEFAULT -> net.nexus.app.R.drawable.ic_avatar_nexus_white
+        AppIcon.DEFAULT -> net.nexus.app.R.drawable.ic_avatar_margy_main
+        AppIcon.MD3 -> net.nexus.app.R.drawable.ic_avatar_nexus_m3
+        AppIcon.MARGY_N -> net.nexus.app.R.drawable.ic_avatar_margyn
+        AppIcon.VIOLET_NEXUS -> net.nexus.app.R.drawable.ic_avatar_violet_nexus
+        AppIcon.GREY_NEXUS -> net.nexus.app.R.drawable.ic_avatar_grey_nexus
+        AppIcon.DARK_SAYKO -> net.nexus.app.R.drawable.ic_avatar_dark_sayko
+        AppIcon.WHITE_SAYKO -> net.nexus.app.R.drawable.ic_avatar_white_sayko
+        AppIcon.NEXUS_WHITE -> net.nexus.app.R.drawable.ic_avatar_nexus_white
         AppIcon.NEXUS_DARK -> net.nexus.app.R.drawable.ic_avatar_nexus_dark
-        AppIcon.BASE -> net.nexus.app.R.drawable.ic_avatar_base
-        AppIcon.MINIMAL_GREY -> net.nexus.app.R.drawable.ic_avatar_grey
-        AppIcon.TOTAL_BLACK -> net.nexus.app.R.drawable.ic_avatar_black
-        AppIcon.INVERSION_MINIMAL -> net.nexus.app.R.drawable.ic_avatar_inversion
-        AppIcon.WHITE_VIOLET -> net.nexus.app.R.drawable.ic_avatar_violet
-        AppIcon.NYA_VPN -> net.nexus.app.R.drawable.ic_avatar_nya
     }
 }

@@ -38,4 +38,19 @@ class NexusSyncTest {
         assertEquals(listOf("other"), out.map { it.id })
         assertTrue(out.none { NexusSync.isNexus(it) })
     }
+
+    @Test fun idsSurviveSpellingDifferencesBetweenSources() {
+        val list = listOf(Provider(id = NexusSync.PROVIDER_ID, name = "NEXUS", servers = listOf(s("lte1", "🇩🇪 Германия LTE #1 | WL", 90))))
+        val out = NexusSync.withNexus(list, listOf(s("uuid-9", "Германия LTE 1 WL")), 0, 0, 0, 0)
+        assertEquals("lte1", out.single().servers.single().id)
+    }
+
+    @Test fun fallbackSourceWithoutTheSelectedServerKeepsIt() {
+        val list = listOf(Provider(id = NexusSync.PROVIDER_ID, name = "NEXUS", servers = listOf(s("de", "Германия"), s("lte1", "Германия LTE #1 | WL"))))
+        // the subscription URL lacks the LTE node: the user's pick must not vanish (and fall back to "Германия")
+        val merged = NexusSync.withNexus(list, listOf(s("x", "Германия")), 0, 0, 0, 0)
+        val kept = NexusSync.keepSelected(list, merged, "lte1")
+        assertTrue(kept.single().servers.any { it.id == "lte1" })
+        assertEquals(merged, NexusSync.keepSelected(list, merged, "de"))
+    }
 }

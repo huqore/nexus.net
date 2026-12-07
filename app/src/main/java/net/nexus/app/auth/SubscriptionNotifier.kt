@@ -60,7 +60,7 @@ object SubscriptionNotifier {
             val avatarRes = net.nexus.app.ui.AppIconManager.avatarRes(store.loadSettings().appIcon)
 
             val notifBuilder = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(avatarRes)
+                .setSmallIcon(net.nexus.app.R.drawable.ic_stat_vpn)
                 .setContentTitle(context.getString(R.string.sub_notif_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))

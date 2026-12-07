@@ -16,11 +16,30 @@ object NexusSync {
 
     /** Keeps ids (and therefore the selected server) and ping values of servers that are still there. */
     fun mergeServers(old: List<Server>, new: List<Server>): List<Server> {
-        val byName = old.groupBy { it.name }.mapValues { it.value.toMutableList() }
-        return new.map { n ->
-            val match = byName[n.name]?.removeFirstOrNull()
+        val pool = old.toMutableList()
+        // Exact name first, then the same name without flags/punctuation: the handshake and the
+        // subscription URL spell the same node slightly differently ("🇩🇪 Германия LTE #1" vs "Германия LTE 1").
+        val exact = new.map { n -> pool.firstOrNull { it.name == n.name }?.also { pool.remove(it) } }
+        return new.mapIndexed { i, n ->
+            val match = exact[i] ?: pool.firstOrNull { normName(it.name) == normName(n.name) }?.also { pool.remove(it) }
             if (match != null) n.copy(id = match.id, pingMs = match.pingMs) else n
         }
+    }
+
+    /** Server name without emoji, flags and punctuation, lower-cased ("🇩🇪 Германия LTE #1" -> "германия lte 1"). */
+    fun normName(name: String): String =
+        name.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+
+    /**
+     * Like [withNexus], but for a fallback source (subscription URL) that may lack some nodes the
+     * handshake had: the server the user picked stays in the list instead of vanishing, so the
+     * selection never falls back to a different server on its own.
+     */
+    fun keepSelected(list: List<Provider>, merged: List<Provider>, selectedId: String?): List<Provider> {
+        if (selectedId == null) return merged
+        if (merged.any { p -> p.servers.any { it.id == selectedId } }) return merged
+        val sel = list.filter(::isNexus).flatMap { it.servers }.firstOrNull { it.id == selectedId } ?: return merged
+        return merged.map { p -> if (p.id == PROVIDER_ID) p.copy(servers = p.servers + sel) else p }
     }
 
     /** [list] with the NEXUS group replaced by [servers] (merged with the previous ones). */

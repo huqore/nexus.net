@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,9 +40,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -128,18 +131,48 @@ import kotlin.math.ceil
 
 // ---------------------------------------------------------------- small pieces
 
+/** Right half of a simplified Albanian eagle (x from the centre, y from the top, in flag heights). */
+private val AlbaniaEagleHalf = listOf(
+    0f to 0.30f, 0.035f to 0.23f, 0.075f to 0.17f, 0.12f to 0.165f, 0.15f to 0.20f, 0.11f to 0.215f,
+    0.08f to 0.245f, 0.065f to 0.30f, 0.11f to 0.30f, 0.20f to 0.22f, 0.30f to 0.19f, 0.37f to 0.23f,
+    0.31f to 0.30f, 0.37f to 0.33f, 0.29f to 0.38f, 0.34f to 0.42f, 0.25f to 0.46f, 0.29f to 0.50f,
+    0.19f to 0.52f, 0.10f to 0.55f, 0.13f to 0.63f, 0.08f to 0.645f, 0.11f to 0.75f, 0.05f to 0.725f,
+    0.04f to 0.81f, 0f to 0.77f,
+)
+
+private val LteRegex = Regex("""lte\s*#?(\d+)\b""", RegexOption.IGNORE_CASE)
+private val WifiWord = Regex("""wi-?fi""")
+private val IsoWord = listOf("de", "fi", "nl", "se", "ee", "al", "pl", "ru", "us").associateWith { Regex("\\b" + it + "\\b") }
+private fun iso(n: String, code: String) = IsoWord.getValue(code).containsMatchIn(n)
+
+/** Server tabs on the Servers screen. Which countries belong where is the owner's call. */
+enum class ServerCategory(val titleRes: Int, val codes: Set<String>, val wlCodes: Set<String>) {
+    ALL(R.string.servers_cat_all, emptySet(), emptySet()),
+    AI(R.string.servers_cat_ai, setOf("FI", "SE", "AL"), setOf("FI")),
+    GAMES(R.string.servers_cat_games, setOf("DE", "NL", "EE"), emptySet());
+
+    fun accepts(server: Server, wl: Boolean): Boolean {
+        if (this == ALL) return true
+        val code = countryCodeFor(server.name)
+        return if (wl) code in wlCodes else code in codes
+    }
+}
+
 fun countryCodeFor(name: String): String {
-    val n = name.lowercase()
-    Regex("""lte\s*#?(\d+)\b""", RegexOption.IGNORE_CASE).find(n)?.let { m -> lteCountry(m.groupValues[1])?.let { return it } }
+    // "Wi-Fi" in a name must not read as the ISO code "fi"
+    val n = name.lowercase().replace(WifiWord, " ")
+    LteRegex.find(n)?.let { m -> lteCountry(m.groupValues[1])?.let { return it } }
     return when {
         n.contains("wl") || n.contains("bypass") -> "WL"
-        n.contains("\u0433\u0435\u0440\u043C\u0430\u043D") || n.contains("germany") || name.contains("\uD83C\uDDE9\uD83C\uDDEA") || Regex("""\\bde\\b""").containsMatchIn(n) -> "DE"
-        n.contains("\u0444\u0438\u043D\u043B\u044F\u043D\u0434") || n.contains("finland") || name.contains("\uD83C\uDDEB\uD83C\uDDEE") || Regex("""\\bfi\\b""").containsMatchIn(n) -> "FI"
-        n.contains("\u043D\u0438\u0434\u0435\u0440\u043B\u0430\u043D\u0434") || n.contains("netherlands") || n.contains("amsterdam") || name.contains("\uD83C\uDDF3\uD83C\uDDF1") || Regex("""\\bnl\\b""").containsMatchIn(n) -> "NL"
-        n.contains("\u0448\u0432\u0435\u0446") || n.contains("sweden") || n.contains("stockholm") || name.contains("\uD83C\uDDF8\uD83C\uDDEA") || Regex("""\\bse\\b""").containsMatchIn(n) -> "SE"
-        n.contains("\u043F\u043E\u043B\u044C\u0448") || n.contains("poland") || n.contains("warsaw") || name.contains("\uD83C\uDDF5\uD83C\uDDF1") || Regex("""\\bpl\\b""").containsMatchIn(n) -> "PL"
-        n.contains("\u0440\u043E\u0441\u0441\u0438\u044F") || n.contains("russia") || name.contains("\uD83C\uDDF7\uD83C\uDDFA") || Regex("""\\bru\\b""").containsMatchIn(n) -> "RU"
-        n.contains("usa") || n.contains("united") || name.contains("\uD83C\uDDFA\uD83C\uDDF8") || Regex("""\\bus\\b""").containsMatchIn(n) -> "US"
+        n.contains("\u0433\u0435\u0440\u043C\u0430\u043D") || n.contains("germany") || name.contains("\uD83C\uDDE9\uD83C\uDDEA") || iso(n, "de") -> "DE"
+        n.contains("\u0444\u0438\u043D\u043B\u044F\u043D\u0434") || n.contains("finland") || name.contains("\uD83C\uDDEB\uD83C\uDDEE") || iso(n, "fi") -> "FI"
+        n.contains("\u043D\u0438\u0434\u0435\u0440\u043B\u0430\u043D\u0434") || n.contains("netherlands") || n.contains("amsterdam") || name.contains("\uD83C\uDDF3\uD83C\uDDF1") || iso(n, "nl") -> "NL"
+        n.contains("\u0448\u0432\u0435\u0446") || n.contains("sweden") || n.contains("stockholm") || name.contains("\uD83C\uDDF8\uD83C\uDDEA") || iso(n, "se") -> "SE"
+        n.contains("\u044D\u0441\u0442\u043E\u043D") || n.contains("estonia") || n.contains("tallinn") || name.contains("\uD83C\uDDEA\uD83C\uDDEA") || iso(n, "ee") -> "EE"
+        n.contains("\u0430\u043B\u0431\u0430\u043D") || n.contains("albania") || n.contains("tirana") || name.contains("\uD83C\uDDE6\uD83C\uDDF1") || iso(n, "al") -> "AL"
+        n.contains("\u043F\u043E\u043B\u044C\u0448") || n.contains("poland") || n.contains("warsaw") || name.contains("\uD83C\uDDF5\uD83C\uDDF1") || iso(n, "pl") -> "PL"
+        n.contains("\u0440\u043E\u0441\u0441\u0438\u044F") || n.contains("russia") || name.contains("\uD83C\uDDF7\uD83C\uDDFA") || iso(n, "ru") -> "RU"
+        n.contains("usa") || n.contains("united") || name.contains("\uD83C\uDDFA\uD83C\uDDF8") || iso(n, "us") -> "US"
         else -> ""
     }
 }
@@ -185,6 +218,30 @@ fun CountryFlag(code: String, size: Dp, modifier: Modifier = Modifier) {
                 val crossX = this.size.width * 0.36f
                 drawRect(Color(0xFFFECC00), Offset(0f, (this.size.height - barH) / 2f), Size(this.size.width, barH))
                 drawRect(Color(0xFFFECC00), Offset(crossX - barW / 2f, 0f), Size(barW, this.size.height))
+            }
+        }
+        "EE" -> {
+            // Estonia: 3 horizontal stripes Blue, Black, White
+            Canvas(modifier = modifier.fillMaxSize()) {
+                val h = this.size.height / 3f
+                drawRect(Color(0xFF0072CE), Offset(0f, 0f), Size(this.size.width, h))
+                drawRect(Color(0xFF111111), Offset(0f, h), Size(this.size.width, h))
+                drawRect(Color(0xFFFFFFFF), Offset(0f, h * 2f), Size(this.size.width, h))
+            }
+        }
+        "AL" -> {
+            // Albania: red field with a simplified black double-headed eagle
+            Canvas(modifier = modifier.fillMaxSize()) {
+                drawRect(Color(0xFFE41E20), Offset.Zero, this.size)
+                val u = this.size.height
+                val cx = this.size.width / 2f
+                val path = androidx.compose.ui.graphics.Path()
+                AlbaniaEagleHalf.forEachIndexed { i, (x, y) ->
+                    if (i == 0) path.moveTo(cx + x * u, y * u) else path.lineTo(cx + x * u, y * u)
+                }
+                AlbaniaEagleHalf.asReversed().forEach { (x, y) -> path.lineTo(cx - x * u, y * u) }
+                path.close()
+                drawPath(path, Color(0xFF111111))
             }
         }
         "PL" -> {
@@ -277,7 +334,7 @@ fun TagLine(s: Server) {
         part(" - ", NX.muted)
         part(s.source, if (s.source == "JSON") NX.yellow else NX.purple)
     }
-    Text(text, fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    Text(text, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -288,14 +345,14 @@ fun PingBadge(ms: Int, loading: Boolean) {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         when {
-            ms == -1 -> Text("—", color = NX.muted, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-            ms == -2 -> Text("n/a", color = NX.muted, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            ms == -1 -> Text("—", color = NX.muted, fontSize = 13.sp)
+            ms == -2 -> Text("n/a", color = NX.muted, fontSize = 13.sp)
             else -> {
                 val c = when { ms < 250 -> NX.green; ms < 500 -> NX.yellow; else -> NX.red }
                 val animatedColor by animateColorAsState(c, tween(300), label = "pingColor")
                 Box(Modifier.size(6.dp).clip(CircleShape).background(animatedColor))
                 Spacer(Modifier.width(5.dp))
-                Text("${ms}ms", color = NX.muted2, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                Text("$ms ms", color = NX.text.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -547,8 +604,15 @@ fun FloatingNavBar(
     onSelect: (Tab) -> Unit,
     modifier: Modifier = Modifier,
     onSlideTick: () -> Unit = {},
+    compact: Boolean = false,
 ) {
     val style = NX.style
+    // Compact bar: no labels. A tap needs none (the screen changes); holding a finger on the bar
+    // shows the label of the tab under it, and the label glides along while the finger slides.
+    var pressX by remember { mutableFloatStateOf(-1f) }
+    var longHold by remember { mutableStateOf(false) }
+    // Tab the label sticks to: it only lets go once the finger is 70% of the way to the next tab
+    var tipIdx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val m3 = style == DesignStyle.MATERIAL3
     val glass = style == DesignStyle.LIQUID_GLASS
 
@@ -601,7 +665,10 @@ fun FloatingNavBar(
     )
 
     val padH = if (glass) 8.dp else 12.dp
-    val padV = when { glass -> 7.dp; else -> 10.dp }
+    // "Live" bar: switching regular <-> compact morphs it (narrower island, labels fold away)
+    // instead of jumping; cp = 0 regular, 1 compact.
+    val cp by animateFloatAsState(if (compact) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 300f), label = "navCompact")
+    val padV = androidx.compose.ui.unit.lerp(if (glass) 7.dp else 10.dp, 8.dp, cp)
     val light = NX.isLightTheme
     val pillColor = when {
         m3 -> NX.md3.secondaryContainer
@@ -641,7 +708,11 @@ fun FloatingNavBar(
         .pointerInput(Unit) {
             // Swell the drop the moment the finger lands, like pressing iOS glass
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                val padPx = padH.toPx()
+                val itemW = (size.width - 2 * padPx) / NavTabs.size
+                pressX = ((down.position.x - padPx) / itemW - 0.5f).coerceIn(0f, (NavTabs.size - 1).toFloat())
+                tipIdx = kotlin.math.round(pressX).toInt()
                 pressed = true
                 waitForUpOrCancellation(pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                 pressed = false
@@ -670,9 +741,24 @@ fun FloatingNavBar(
     val highlighted = if (dragging) NavTabs[kotlin.math.round(dragPos).toInt().coerceIn(0, NavTabs.size - 1)] else selected
 
     val items: @Composable RowScope.() -> Unit = {
-        NavItem(Tab.CONNECT, Icons.Filled.Home, R.string.tab_connect, highlighted, onSelect)
-        NavItem(Tab.SERVERS, Icons.Filled.Dns, R.string.tab_servers, highlighted, onSelect)
-        NavItem(Tab.SETTINGS, Icons.Filled.Settings, R.string.tab_settings, highlighted, onSelect)
+        NavItem(Tab.CONNECT, Icons.Filled.Home, R.string.tab_connect, highlighted, onSelect, cp)
+        NavItem(Tab.SERVERS, Icons.Filled.Dns, R.string.tab_servers, highlighted, onSelect, cp)
+        NavItem(Tab.SETTINGS, Icons.Filled.Settings, R.string.tab_settings, highlighted, onSelect, cp)
+    }
+    // Floating docks get narrower in compact mode (an island, not a full-width bar)
+    val dockSide = 44.dp * cp
+    LaunchedEffect(pressed) {
+        longHold = false
+        if (pressed) { kotlinx.coroutines.delay(320); longHold = true }
+    }
+    val finger = if (dragging) dragPos else pressX
+    LaunchedEffect(finger) {
+        while (finger - tipIdx >= 0.7f && tipIdx < NavTabs.size - 1) tipIdx++
+        while (tipIdx - finger >= 0.7f && tipIdx > 0) tipIdx--
+    }
+    val tipPos = if (pressX < 0f) -1f else tipIdx.toFloat()
+    val tip: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        if (compact) NavLabelTip(tipPos, compact && (dragging || longHold) && tipPos >= 0f, padH)
     }
 
     if (glass) {
@@ -682,14 +768,16 @@ fun FloatingNavBar(
             modifier = modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 10.dp)
+                .padding(horizontal = 18.dp + dockSide, vertical = 10.dp)
                 .liquidJelly(amount = 0.3f)
         ) {
+            tip()
             val realGlass = LiquidBackdrop.supported
             // Shadow on its own layer so recording the bar for the drop never clips it
             Box(
                 Modifier
                     .matchParentSize()
+                    .dockBounds()
                     .shadow(
                         if (light) 12.dp else 18.dp, capsule,
                         ambientColor = Color.Black.copy(alpha = if (light) 0.12f else 0.5f),
@@ -753,11 +841,13 @@ fun FloatingNavBar(
             modifier = modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp + dockSide, vertical = 8.dp)
         ) {
+            tip()
             Box(
                 Modifier
                     .matchParentSize()
+                    .dockBounds()
                     .shadow(10.dp, dock, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.45f))
                     .clip(dock)
                     .background(NX.md3.surfaceContainerHigh)
@@ -769,9 +859,11 @@ fun FloatingNavBar(
     }
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Box(modifier = modifier.fillMaxWidth()) {
+        tip()
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .dockBounds()
                 .clip(shape)
                 .background(if (m3) NX.md3.surfaceContainer else NX.bg)
                 .then(if (m3) Modifier else Modifier.background(NX.sheetBg))
@@ -794,7 +886,7 @@ fun FloatingNavBar(
 
 @Composable
 private fun RowScope.NavItem(
-    tab: Tab, icon: ImageVector, label: Int, selected: Tab, onSelect: (Tab) -> Unit,
+    tab: Tab, icon: ImageVector, label: Int, selected: Tab, onSelect: (Tab) -> Unit, cp: Float = 0f,
 ) {
     val sel = tab == selected
     val interactionSource = remember { MutableInteractionSource() }
@@ -843,26 +935,84 @@ private fun RowScope.NavItem(
                 indication = null,
                 onClick = { onSelect(tab) }
             )
-            .padding(vertical = 6.dp),
+            .padding(vertical = androidx.compose.ui.unit.lerp(6.dp, 8.dp, cp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The selection pill is drawn by the bar (one sliding indicator), not per item.
         Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
             Icon(
-                icon, null,
+                icon, stringResource(label),
                 tint = iconColor,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(androidx.compose.ui.unit.lerp(26.dp, 27.dp, cp))
                     .scale(iconScale)
             )
         }
-        Text(
+        if (cp < 0.999f) Text(
             stringResource(label),
             // M3: labelMedium (12sp, medium weight, 0.5sp tracking).
             fontSize = 12.sp,
             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
             color = textColor, maxLines = 1, softWrap = false,
+            // folds away: height and opacity follow the morph
+            modifier = Modifier
+                .graphicsLayer { alpha = (1f - cp * 1.6f).coerceIn(0f, 1f) }
+                .layout { m, c ->
+                    val pl = m.measure(c)
+                    val h = (pl.height * (1f - cp)).toInt().coerceAtLeast(0)
+                    layout(pl.width, h) { pl.place(0, 0) }
+                },
         )
     }
 }
 
+
+/** Label bubble above the compact bar while a finger rests on it; follows [pos] (tab index, fractional). */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.NavLabelTip(pos: Float, shown: Boolean, padH: Dp) {
+    val p by animateFloatAsState(
+        if (shown) 1f else 0f,
+        if (shown) spring(dampingRatio = 0.7f, stiffness = 380f) else tween(180), label = "navTip",
+    )
+    // Remember the last tab so the bubble fades out with its label instead of blanking
+    var lastPos by remember { mutableFloatStateOf(0f) }
+    if (shown) lastPos = pos
+    // a light spring only smooths touch jitter; it is fast enough to stay under the finger
+    val glide by animateFloatAsState(lastPos, spring(dampingRatio = 0.78f, stiffness = 520f), label = "navTipGlide")
+    if (p <= 0.01f) return
+    val idx = kotlin.math.round(lastPos).toInt().coerceIn(0, NavTabs.size - 1)
+    val label = stringResource(
+        when (NavTabs[idx]) { Tab.CONNECT -> R.string.tab_connect; Tab.SERVERS -> R.string.tab_servers; Tab.SETTINGS -> R.string.tab_settings }
+    )
+    BoxWithConstraints(Modifier.matchParentSize().padding(horizontal = padH)) {
+        val itemW = maxWidth / NavTabs.size
+        Box(
+            Modifier
+                .offset(x = itemW * glide, y = (-50).dp)
+                .width(itemW),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = label,
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+                label = "navTipLabel",
+                modifier = Modifier
+                    .wrapContentWidth(unbounded = true)
+                    .graphicsLayer {
+                        alpha = p.coerceIn(0f, 1f)
+                        scaleX = 0.7f + 0.3f * p; scaleY = 0.7f + 0.3f * p
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                        translationY = (1f - p) * 8.dp.toPx()
+                    }
+                    .shadow(6.dp, RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(50))
+                    .background(NX.text),
+            ) { text ->
+                Text(
+                    text, color = NX.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+        }
+    }
+}

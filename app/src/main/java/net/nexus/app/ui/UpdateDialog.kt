@@ -1,5 +1,6 @@
 package net.nexus.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -176,8 +177,7 @@ private fun AvailableDialog(
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME}",
                                 fontSize = 13.sp,
-                                color = NX.muted,
-                                fontFamily = FontFamily.Monospace
+                                color = NX.muted
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -189,8 +189,7 @@ private fun AvailableDialog(
                                 text = "v${release.versionName}",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NX.accentLight,
-                                fontFamily = FontFamily.Monospace
+                                color = NX.accentLight
                             )
                             if (release.downloadSize > 0) {
                                 Text(
@@ -388,8 +387,7 @@ private fun DownloadingDialog(
                         Text(
                             text = "v${release.versionName}",
                             fontSize = 13.sp,
-                            color = NX.muted,
-                            fontFamily = FontFamily.Monospace
+                            color = NX.muted
                         )
                     }
                 }
@@ -513,8 +511,7 @@ private fun ReadyDialog(
                         Text(
                             text = "v${release.versionName}",
                             fontSize = 13.sp,
-                            color = NX.muted,
-                            fontFamily = FontFamily.Monospace
+                            color = NX.muted
                         )
                     }
                 }
@@ -626,7 +623,7 @@ private const val APK_CHANNEL_URL = "https://t.me/NEXUSnet_news"
 @Composable
 private fun EmergencyUpdateDialog(release: AppReleaseInfo, onConnect: () -> Unit, onLater: () -> Unit) {
     val ctx = LocalContext.current
-    val status by net.nexus.app.vpn.VpnState.status.collectAsState()
+    val status by net.nexus.app.vpn.VpnState.status.collectAsStateWithLifecycle()
     val connected = status == net.nexus.app.vpn.VpnStatus.CONNECTED
     val connecting = status == net.nexus.app.vpn.VpnStatus.CONNECTING
     var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -660,7 +657,7 @@ private fun EmergencyUpdateDialog(release: AppReleaseInfo, onConnect: () -> Unit
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "v${BuildConfig.VERSION_NAME} → v${release.versionName}",
-                            fontSize = 13.sp, color = NX.muted, fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp, color = NX.muted,
                         )
                     }
                 }
@@ -670,7 +667,7 @@ private fun EmergencyUpdateDialog(release: AppReleaseInfo, onConnect: () -> Unit
                 Button(
                     onClick = { if (connected) openChannel() else if (!connecting) onConnect() },
                     enabled = !connecting,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = NX.accent, contentColor = Color.White),
                 ) {

@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.sin
@@ -52,7 +53,7 @@ private fun generateAsh(count: Int): List<AshParticle> {
  * flicker as they fall (custom-theme particle option).
  */
 @Composable
-fun AshEmbersOverlay(modifier: Modifier = Modifier) {
+fun AshEmbersOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     val density = LocalDensity.current.density
     val particles = remember { generateAsh(46) }
     val timeMs by rememberInfiniteTransition(label = "ashAnimation").animateFloat(
@@ -61,9 +62,9 @@ fun AshEmbersOverlay(modifier: Modifier = Modifier) {
         label = "ashTime",
     )
     val ashTones = remember { listOf(Color(0xFF57534E), Color(0xFF78716C), Color(0xFFA8A29E)) }
-    val emberCore = remember { listOf(Color(0xFFFFB347), Color(0xFFFF7A1A), Color(0xFFFF4D1A)) }
+    val emberCore = remember(tint) { tint?.let { particleShades(it).take(3) } ?: listOf(Color(0xFFFFB347), Color(0xFFFF7A1A), Color(0xFFFF4D1A)) }
 
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
         val t = timeMs / 1000f
         val w = size.width
         val h = size.height

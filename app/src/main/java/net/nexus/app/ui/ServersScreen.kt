@@ -1,5 +1,6 @@
 package net.nexus.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -28,8 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -53,87 +52,380 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import net.nexus.app.data.DesignStyle
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import net.nexus.app.MainViewModel
 import net.nexus.app.R
 import net.nexus.app.data.Server
 import net.nexus.app.data.Store
 
+/**
+ * Servers: a pinned header (title that collapses on scroll, Auto + Ping, category tabs) over a
+ * 3-column grid of country tiles. Content scrolling under the header fades out softly.
+ */
 @Composable
 fun ServersScreen(vm: MainViewModel) {
-    val providers by vm.providers.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val refreshing by vm.refreshing.collectAsState()
-    val pinging by vm.pinging.collectAsState()
+    val providers by vm.providers.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val pinging by vm.pinging.collectAsStateWithLifecycle()
 
     val ctx = LocalContext.current
-    val bestServer = remember(providers) { Store(ctx).peekAutoServer() }
     val allServers = remember(providers) { providers.flatMap { it.servers } }
+    val bestServer = remember(allServers) { Store(ctx).peekAutoServer(allServers) }
+    val (wlAll, regularAll) = remember(allServers) { allServers.partition { Store.isWlBypass(it) } }
+    var category by rememberSaveable { mutableStateOf(ServerCategory.ALL) }
+    val regular = remember(regularAll, category) { regularAll.filter { category.accepts(it, wl = false) } }
+    val wl = remember(wlAll, category) { wlAll.filter { category.accepts(it, wl = true) } }
 
+    val gridState = rememberLazyGridState()
+    val fadeTarget by remember { derivedStateOf { gridState.canScrollBackward } }
+    val fade by animateFloatAsState(if (fadeTarget) 1f else 0f, tween(220), label = "gridFade")
 
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        // Header
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(stringResource(R.string.servers_title), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        // Top Controls: «Автовыбор» (50%) and «Тест пинга» (50%)
-        if (providers.isNotEmpty()) {
-            item {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Static header: a title that collapsed on scroll resized the grid every frame and could
+            // flip back and forth at the threshold (the scroll stutter); the whole header stays put.
+            Text(
+                slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
+            )
+            if (providers.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AutoServerButton(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).crumbly(),
                         selected = settings.selectedServerId == Store.AUTO_SERVER_ID,
                         bestServer = bestServer,
                         onClick = { vm.select(Store.AUTO_SERVER_ID) }
                     )
-
-                    val isPingCooldown by vm.isPingCooldownActive.collectAsState()
+                    val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
+                    // spins while anything is measured; tappable again 2.5 s after the last start
                     val isPinging = pinging.isNotEmpty() || isPingCooldown
-
                     PingTestButton(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).crumbly(),
                         isPinging = isPinging,
+                        enabled = !isPingCooldown,
                         onClick = {
-                            if (!isPinging) {
+                            if (!isPingCooldown) {
                                 HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                                 vm.pingServers(allServers)
                             }
                         }
                     )
                 }
+                Box(Modifier.crumbly()) { CategoryTabs(category) {
+                    if (it != category) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        category = it
+                    }
+                } }
             }
         }
 
-        // Clean vertical list of provider cards with servers
         if (providers.isEmpty()) {
-            item {
-                Spacer(Modifier.height(30.dp))
-                Text(
-                    stringResource(R.string.empty_servers), color = NX.muted, fontSize = 18.sp,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                )
+            Spacer(Modifier.height(30.dp))
+            Text(
+                stringResource(R.string.empty_servers), color = NX.muted, fontSize = 18.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+            )
+            return@Column
+        }
+
+        LazyVerticalGrid(
+            // 6 slots: a full row is 3 tiles of 2; a last row of 1 or 2 tiles stretches to fill it
+            columns = GridCells.Fixed(6),
+            state = gridState,
+            modifier = Modifier
+                .fillMaxSize()
+                // Soft fade where the grid slides under the pinned header (only once scrolled)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    if (fade > 0f) {
+                        val h = 34.dp.toPx() * fade
+                        drawRect(
+                            Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
+                            size = androidx.compose.ui.geometry.Size(size.width, h),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                },
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (regular.isNotEmpty()) {
+                item(key = "h_wifi", span = { GridItemSpan(maxLineSpan) }) {
+                    GroupHeader(Icons.Filled.Wifi, R.string.wifi_category, Modifier.animateItem().crumbly())
+                }
+                itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, regular.size)) }) { i, s ->
+                    ServerTile(
+                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        modifier = Modifier.animateItem().crumbly(), wide = false,
+                    ) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.select(s.id)
+                    }
+                }
             }
-        } else {
-            items(providers, key = { it.id }) { p ->
-                Box(Modifier.animateItem()) {
-                    BoundProviderCard(vm, p, settings.selectedServerId, refreshing, pinging)
+            if (wl.isNotEmpty()) {
+                item(key = "h_wl", span = { GridItemSpan(maxLineSpan) }) {
+                    GroupHeader(Icons.Filled.Shield, R.string.wl_bypass_category, Modifier.animateItem().padding(top = 6.dp).crumbly())
+                }
+                itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, wl.size)) }) { i, s ->
+                    ServerTile(
+                        s, selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        modifier = Modifier.animateItem().crumbly(), wide = false,
+                    ) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.select(s.id)
+                    }
+                }
+            }
+            if (regular.isEmpty() && wl.isEmpty()) {
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        stringResource(R.string.servers_cat_empty), color = NX.muted, fontSize = 15.sp,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 30.dp),
+                    )
                 }
             }
         }
+    }
+}
+
+/** Grid span (of 6) for tile [i] of [n]: 2 normally, 3 or 6 in an incomplete last row. */
+private fun tileSpan(i: Int, n: Int): Int {
+    val lastRow = n % 3
+    return if (lastRow != 0 && i >= n - lastRow) 6 / lastRow else 2
+}
+
+@Composable
+private fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, titleRes: Int, modifier: Modifier = Modifier) {
+    val m3 = NX.style == DesignStyle.MATERIAL3
+    Row(
+        modifier.fillMaxWidth().padding(start = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, null, tint = if (m3) NX.md3.primary else NX.accent, modifier = Modifier.size(17.dp))
+        Text(
+            stringResource(titleRes), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = if (m3) NX.md3.primary else NX.muted2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** «Все / AI / Игры»: one track, one sliding pill, in the language of the current style. */
+@Composable
+private fun CategoryTabs(selected: ServerCategory, onSelect: (ServerCategory) -> Unit) {
+    val style = NX.style
+    val m3 = style == DesignStyle.MATERIAL3
+    val glass = style == DesignStyle.LIQUID_GLASS
+    val tabs = ServerCategory.entries
+    val idx by animateFloatAsState(
+        tabs.indexOf(selected).toFloat(), spring(dampingRatio = 0.72f, stiffness = 380f), label = "catPill",
+    )
+    val trackShape = if (m3 || glass) RoundedCornerShape(percent = 50) else RoundedCornerShape(16.dp)
+    val pillShape = if (m3 || glass) RoundedCornerShape(percent = 50) else RoundedCornerShape(12.dp)
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .liquidJelly(0.4f)
+            .height(50.dp)
+            .clip(trackShape)
+            .then(
+                when {
+                    m3 -> Modifier.background(NX.md3.surfaceContainerHigh)
+                    glass -> Modifier.background(NX.card).nxBorder(trackShape)
+                    else -> Modifier.background(NX.card).nxBorder(trackShape)
+                }
+            )
+            .padding(4.dp)
+    ) {
+        val w = maxWidth / tabs.size
+        Box(
+            Modifier
+                .offset(x = w * idx)
+                .width(w)
+                .fillMaxHeight()
+                .clip(pillShape)
+                .background(
+                    when {
+                        m3 -> NX.md3.secondaryContainer
+                        glass -> Color.White.copy(alpha = if (NX.isLightTheme) 0.55f else 0.16f)
+                        else -> NX.accent.copy(alpha = 0.18f)
+                    }
+                )
+        )
+        Row(Modifier.fillMaxSize()) {
+            tabs.forEach { tab ->
+                val sel = tab == selected
+                val color by animateColorAsState(
+                    when {
+                        m3 && sel -> NX.md3.onSecondaryContainer
+                        m3 -> NX.md3.onSurfaceVariant
+                        sel -> NX.accentLight
+                        else -> NX.muted
+                    }, tween(200), label = "catText",
+                )
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(pillShape)
+                        .selectable(
+                            selected = sel,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = if (m3) androidx.compose.material3.ripple() else null,
+                            role = Role.Tab,
+                        ) { onSelect(tab) },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        when (tab) {
+                            ServerCategory.ALL -> Icons.Filled.Public
+                            ServerCategory.AI -> Icons.Filled.AutoAwesome
+                            ServerCategory.GAMES -> Icons.Filled.SportsEsports
+                        },
+                        null, tint = color, modifier = Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(tab.titleRes), color = color, fontSize = 13.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val LteSuffix = Regex("""\s*(LTE\s*#?\s*\d+)\s*$""", RegexOption.IGNORE_CASE)
+
+/** One country in the grid: flag, name (LTE number on its own line), ping. */
+@Composable
+private fun ServerTile(server: Server, selected: Boolean, pinging: Boolean, modifier: Modifier = Modifier, wide: Boolean = false, onClick: () -> Unit) {
+    val style = NX.style
+    val m3 = style == DesignStyle.MATERIAL3
+    val glass = style == DesignStyle.LIQUID_GLASS
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    // M3 answers a press with its ripple; the other styles have no ripple, so they squish instead
+    val scale by animateFloatAsState(
+        if (pressed && !m3) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "tilePress",
+    )
+    val radius by androidx.compose.animation.core.animateDpAsState(
+        if (m3 && selected) 28.dp else if (m3) 16.dp else 20.dp,
+        spring(dampingRatio = 0.7f, stiffness = 400f), label = "tileMorph",
+    )
+    // Liquid Glass tiles: clean round glass (the old "drop" with one square-ish tail corner read as a smudge)
+    val shape = if (glass) RoundedCornerShape(percent = 50) else RoundedCornerShape(radius)
+    val bg by animateColorAsState(
+        when {
+            m3 && selected -> NX.md3.primaryContainer
+            m3 -> NX.md3.surfaceContainerHigh
+            glass && selected -> NX.accent.copy(alpha = 0.22f)
+            glass -> Color.Transparent
+            selected -> NX.selectedFill
+            else -> NX.card
+        }, tween(250), label = "tileBg",
+    )
+    val border by animateColorAsState(
+        if (selected) NX.selectedBorder else NX.cardBorder, tween(250), label = "tileBorder",
+    )
+    val textColor = if (m3 && selected) NX.md3.onPrimaryContainer else NX.text
+
+    val full = cleanServerName(server.name)
+    val lte = LteSuffix.find(full)
+    val title = lte?.let { full.substring(0, it.range.first).trim() }?.ifEmpty { null } ?: full
+    val sub = lte?.groupValues?.get(1)
+
+    Column(
+        modifier
+            .liquidJelly(1f, lens = shape)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(shape)
+            .then(if (glass) Modifier.background(NX.card).nxBorder(shape) else Modifier)
+            .background(bg)
+            .then(if (!m3 && !glass) Modifier.border(1.dp, border, shape) else Modifier)
+            .selectable(
+                selected = selected,
+                interactionSource = interaction,
+                indication = if (m3) androidx.compose.material3.ripple() else null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = if (wide) 16.dp else 6.dp, vertical = if (wide) 10.dp else 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      if (wide) {
+        // a row that spans 2 or 3 slots is laid out sideways: same info, a third of the height
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            FlagBox(server.name, size = 34.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // second line: LTE number and ping, so the name gets the full width
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (sub != null) {
+                        Text(sub, fontSize = 11.sp, color = if (m3 && selected) textColor.copy(alpha = 0.75f) else NX.muted, maxLines = 1)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    PingBadge(server.pingMs, pinging)
+                }
+            }
+        }
+      } else {
+        FlagBox(server.name, size = 36.dp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        )
+        // LTE number only where there is one (no empty placeholder line)
+        if (sub != null) Text(
+            sub, fontSize = 10.sp, color = if (m3 && selected) textColor.copy(alpha = 0.75f) else NX.muted,
+            maxLines = 1, textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) { PingBadge(server.pingMs, pinging) }
+      }
     }
 }
 
@@ -178,7 +470,7 @@ private fun AutoServerButton(
                     Modifier.nxBorder(shape).background(if (selected) NX.accent.copy(alpha = 0.16f) else Color.Transparent)
                 else Modifier.background(bgColor).border(1.dp, borderColor, shape)
             )
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .clickable(interactionSource = interactionSource, indication = nxIndication(), onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -219,6 +511,7 @@ private fun AutoServerButton(
 private fun PingTestButton(
     modifier: Modifier = Modifier,
     isPinging: Boolean,
+    enabled: Boolean = !isPinging,
     onClick: () -> Unit
 ) {
     val shape = nxCardShape(18.dp)
@@ -254,7 +547,7 @@ private fun PingTestButton(
             .clip(shape)
             .background(NX.card)
             .nxBorder(shape)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick, enabled = !isPinging)
+            .clickable(interactionSource = interactionSource, indication = nxIndication(), onClick = onClick, enabled = enabled)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

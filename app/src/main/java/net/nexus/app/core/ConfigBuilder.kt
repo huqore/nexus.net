@@ -56,8 +56,27 @@ object ConfigBuilder {
     private val IPV4 = Regex("""\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}""")
 
     /** System DNS lookup (the app is outside the tunnel, so this asks the real network's resolver). Swappable in tests. */
-    internal var systemResolver: (String) -> String? = { host ->
-        runCatching { InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress }.getOrNull()
+    internal var systemResolver: (String) -> String? = { host -> resolveBounded(host) }
+
+    private val dnsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+    private val dnsPool = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r, "nx-dns").apply { isDaemon = true } }
+    private const val DNS_TIMEOUT_MS = 2_500L
+    private const val DNS_CACHE_MS = 10 * 60_000L
+
+    /**
+     * System lookup with a hard time limit and a short cache. On whitelist-only mobile networks the
+     * operator's resolver can hang for 10+ s per host, which was most of the "connecting…" wait; the
+     * pinned address / CDN edge fallback then takes over right away.
+     */
+    private fun resolveBounded(host: String): String? {
+        val now = System.currentTimeMillis()
+        dnsCache[host]?.takeIf { now - it.second < DNS_CACHE_MS }?.let { return it.first }
+        val ip = runCatching {
+            dnsPool.submit<String?> { InetAddress.getAllByName(host).firstOrNull { it is Inet4Address }?.hostAddress }
+                .get(DNS_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }.getOrNull()
+        if (ip != null) dnsCache[host] = ip to now
+        return ip
     }
 
     /**

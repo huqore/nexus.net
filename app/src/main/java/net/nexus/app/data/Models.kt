@@ -91,45 +91,54 @@ enum class SplitMode { OFF, BYPASS, ONLY }
 enum class HapticIntensity { OFF, LIGHT, MEDIUM, STRONG }
 
 enum class AppTheme(val id: String, val title: String) {
-    HOME_SCREEN("home_screen", "home screen"),
-    BASE("base", "base"),
-    AMOLED_BLACK("amoled_black", "amoled black"),
-    GREEN_SCREEN("green_screen", "green screen"),
-    BLUE_SCREEN("blue_screen", "blue screen"),
-    RED_SCREEN("red_screen", "red screen"),
-    WHITE_SCREEN("white_screen", "white screen"),
-    PINK_SCREEN("pink_screen", "pink screen"),
-    YELLOW_SCREEN("yellow_screen", "yellow screen"),
-    SAKURA("sakura", "sakura"),
-    WINTER("winter", "winter"),
+    HOME_SCREEN("home_screen", "Home Screen"),
+    BASE("base", "Base"),
+    AMOLED_BLACK("amoled_black", "AMOLED Black"),
+    GREEN_SCREEN("green_screen", "Green Screen"),
+    BLUE_SCREEN("blue_screen", "Blue Screen"),
+    RED_SCREEN("red_screen", "Red Screen"),
+    WHITE_SCREEN("white_screen", "White Screen"),
+    PINK_SCREEN("pink_screen", "Pink Screen"),
+    YELLOW_SCREEN("yellow_screen", "Yellow Screen"),
+    BLACK_SCREEN("black_screen", "Black Screen"),
+    SAKURA("sakura", "Sakura"),
+    WINTER("winter", "Winter"),
     RGB("rgb", "RGB"),
     SECRET_RGB("secret_rgb", "Crazy RGB"),
     /** User-made theme: accent + background chosen in Settings; palette derived from them. */
-    CUSTOM("custom", "custom");
+    CUSTOM("custom", "Custom");
 
     companion object {
         fun fromId(id: String?): AppTheme = entries.firstOrNull { it.id == id } ?: BASE
     }
 }
 
+/**
+ * Launcher icons. Alias class names are kept from older builds (a removed alias that is enabled on a
+ * phone would make the app vanish from the launcher), only their pictures changed in 5.0.
+ */
 enum class AppIcon(val id: String, val title: String, val aliasName: String) {
-    DEFAULT("default", "NEXUS white", "net.nexus.app.LauncherDefault"),
-    NEXUS_DARK("nexus_dark", "NEXUS dark", "net.nexus.app.LauncherNexusDark"),
-    BASE("base", "base", "net.nexus.app.LauncherBase"),
-    MINIMAL_GREY("minimal_grey", "minimal grey", "net.nexus.app.LauncherMinimalGrey"),
-    TOTAL_BLACK("total_black", "total black minimal", "net.nexus.app.LauncherTotalBlack"),
-    INVERSION_MINIMAL("inversion_minimal", "inversion minimal", "net.nexus.app.LauncherInversionMinimal"),
-    WHITE_VIOLET("white_violet", "white violet", "net.nexus.app.LauncherWhiteViolet"),
-    NYA_VPN("nya_vpn", "nya-vpn?", "net.nexus.app.LauncherNyaVpn");
+    DEFAULT("default", "NEXUS", "net.nexus.app.LauncherDefault"),
+    /** The 5.0 Material cookie icon, the main one before it moved aside for the new NEXUS mark. */
+    MD3("md3", "MD3", "net.nexus.app.LauncherMd3"),
+    MARGY_N("margyn", "MargyN", "net.nexus.app.LauncherMargyN"),
+    VIOLET_NEXUS("violet_nexus", "Violet Neizis", "net.nexus.app.LauncherBase"),
+    GREY_NEXUS("grey_nexus", "Grey Neizis", "net.nexus.app.LauncherMinimalGrey"),
+    DARK_SAYKO("dark_sayko", "Dark Sayko", "net.nexus.app.LauncherTotalBlack"),
+    WHITE_SAYKO("white_sayko", "White Sayko", "net.nexus.app.LauncherWhiteViolet"),
+    NEXUS_WHITE("nexus_white", "NEXUS white", "net.nexus.app.LauncherInversionMinimal"),
+    NEXUS_DARK("nexus_dark", "NEXUS dark", "net.nexus.app.LauncherNexusDark");
 
     companion object {
+        /** Aliases still in the manifest but no longer offered; always switched off. */
+        val retiredAliases = listOf("net.nexus.app.LauncherNyaVpn")
         fun fromId(id: String?): AppIcon = entries.firstOrNull { it.id == id } ?: DEFAULT
     }
 }
 
 /** Falling particles for the custom theme. */
 enum class CustomParticles(val id: String) {
-    NONE("none"), SAKURA("sakura"), SNOW("snow"), ASH("ash");
+    NONE("none"), SAKURA("Sakura"), SNOW("snow"), ASH("ash");
 
     companion object {
         fun fromId(id: String?): CustomParticles = entries.firstOrNull { it.id == id } ?: NONE
@@ -137,13 +146,14 @@ enum class CustomParticles(val id: String) {
 }
 
 /** Overall visual language of the app, independent of the colour theme. */
+/** Overall visual language. Order = order in the picker: Material You is the main style since 5.0. */
 enum class DesignStyle(val id: String, val titleRes: Int, val subtitleRes: Int) {
-    FLUENT("fluent", net.nexus.app.R.string.style_fluent, net.nexus.app.R.string.style_fluent_sub),
     MATERIAL3("material3", net.nexus.app.R.string.style_material3, net.nexus.app.R.string.style_material3_sub),
-    LIQUID_GLASS("liquid_glass", net.nexus.app.R.string.style_liquid_glass, net.nexus.app.R.string.style_liquid_glass_sub);
+    LIQUID_GLASS("liquid_glass", net.nexus.app.R.string.style_liquid_glass, net.nexus.app.R.string.style_liquid_glass_sub),
+    FLUENT("fluent", net.nexus.app.R.string.style_fluent, net.nexus.app.R.string.style_fluent_sub);
 
     companion object {
-        fun fromId(id: String?): DesignStyle = entries.firstOrNull { it.id == id } ?: FLUENT
+        fun fromId(id: String?): DesignStyle = entries.firstOrNull { it.id == id } ?: MATERIAL3
     }
 }
 
@@ -172,13 +182,14 @@ data class Settings(
     val appFont: AppFont = AppFont.RUSSO_ONE,
     val use3dGlobe: Boolean = true,
     val themeGridMode: Boolean = true,
-    val appSounds: Boolean = true,
-    val designStyle: DesignStyle = DesignStyle.FLUENT,
+    val designStyle: DesignStyle = DesignStyle.MATERIAL3,
     /** Custom theme colours (ARGB), used when appTheme == CUSTOM. */
     val customAccent: Int = 0xFF8B5CF6.toInt(),
     val customBg: Int = 0xFF0A0812.toInt(),
     val customParticles: CustomParticles = CustomParticles.NONE,
-    /** AMOLED: pure-black background for any colour theme (replaces the old "amoled black" theme). */
+    /** Particle colour for the custom theme (ARGB); 0 = the particles' natural colours. */
+    val customParticleColor: Int = 0,
+    /** AMOLED: pure-black background for any colour theme (replaces the old "AMOLED Black" theme). */
     val amoledMode: Boolean = false,
     /** Light mode: a light variant of any colour theme. Mutually exclusive with AMOLED. */
     val lightMode: Boolean = false,
@@ -188,4 +199,17 @@ data class Settings(
     val autoNetworkSwitch: Boolean = true,
     /** Liquid Glass background: twinkling stars and a shooting star every ~10 s. */
     val showStars: Boolean = true,
+    /** Liquid Glass sky: how many stars 1..5 and how often shooting stars fly 0..4. */
+    val starLevel: Int = 3,
+    val fluentBloom: Int = 3,
+    val shootingLevel: Int = 2,
+    /** Compact bottom bar: icons only, a smaller island; the label pops up on tap. Any style. */
+    val navCompact: Boolean = false,
+    /** Power button shape per style (ids from ButtonShapes). Fluent has no shape choice. */
+    val m3ButtonShape: String = "cookie12",
+    val glassButtonShape: String = "drop",
+    /** Press effect of the power button: M3 shape burst, glass shock wave, Fluent ring. */
+    val pressEffect: Boolean = true,
+    /** Material 3 shapes drifting behind the content (0 = off, up to 8). */
+    val bgShapes: Int = 4,
 )

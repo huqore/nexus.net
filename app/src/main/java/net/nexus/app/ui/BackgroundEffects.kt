@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -54,8 +55,17 @@ private data class EffectParticle(
  * Falling sakura petals effect on the home screen.
  * Soft pink-red-beige petals drifting diagonally down with gentle wavy flutter.
  */
+/** Shades of one colour for tinted particles (custom theme "particle colour"). */
+fun particleShades(tint: Color): List<Color> = listOf(
+    tint,
+    androidx.compose.ui.graphics.lerp(tint, Color.White, 0.35f),
+    androidx.compose.ui.graphics.lerp(tint, Color.White, 0.65f),
+    androidx.compose.ui.graphics.lerp(tint, Color.Black, 0.2f),
+    androidx.compose.ui.graphics.lerp(tint, Color.White, 0.15f),
+)
+
 @Composable
-fun SakuraPetalsOverlay(modifier: Modifier = Modifier) {
+fun SakuraPetalsOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     val density = LocalDensity.current.density
     val particles = remember { generateSakuraParticles(count = 26) }
     val reusablePath = remember { Path() }
@@ -71,8 +81,8 @@ fun SakuraPetalsOverlay(modifier: Modifier = Modifier) {
         label = "sakuraTime"
     )
 
-    val petalColors = remember {
-        listOf(
+    val petalColors = remember(tint) {
+        if (tint != null) particleShades(tint) else listOf(
             Color(0xFFFF85A1), // Sakura pink
             Color(0xFFFB7185), // Rose blossom
             Color(0xFFF43F5E), // Crimson rose red
@@ -81,7 +91,7 @@ fun SakuraPetalsOverlay(modifier: Modifier = Modifier) {
         )
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(modifier = modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
         val t = timeMs / 1000f
         val w = size.width
         val h = size.height
@@ -135,7 +145,7 @@ private fun DrawScope.drawSakuraPetal(path: Path, center: Offset, width: Float, 
  * White-blue-cyan snowflakes and crystals drifting diagonally down with gentle sway.
  */
 @Composable
-fun WinterSnowOverlay(modifier: Modifier = Modifier) {
+fun WinterSnowOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     val density = LocalDensity.current.density
     val particles = remember { generateWinterParticles(count = 32) }
 
@@ -150,8 +160,8 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier) {
         label = "winterTime"
     )
 
-    val snowColors = remember {
-        listOf(
+    val snowColors = remember(tint) {
+        if (tint != null) particleShades(tint) else listOf(
             Color(0xFFFFFFFF), // Pure frosty white
             Color(0xFFF0F9FF), // Arctic ice white
             Color(0xFFBAE6FD), // Soft ice blue
@@ -160,7 +170,7 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier) {
         )
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(modifier = modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
         val t = timeMs / 1000f
         val w = size.width
         val h = size.height
@@ -349,7 +359,7 @@ fun SecretBunnyCatOverlay(modifier: Modifier = Modifier) {
         label = "bunnyTime"
     )
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    Canvas(modifier = modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
         val t = timeMs / 1000f
         val w = size.width
         val h = size.height

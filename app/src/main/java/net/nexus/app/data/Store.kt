@@ -45,14 +45,22 @@ class Store(context: Context) {
             appFont = AppFont.fromId(o.optString("appFont", "russo_one")),
             use3dGlobe = o.optBoolean("use3dGlobe", true),
             themeGridMode = o.optBoolean("themeGridMode", true),
-            appSounds = o.optBoolean("appSounds", true),
-            designStyle = DesignStyle.fromId(o.optString("designStyle", "fluent")),
+            designStyle = DesignStyle.fromId(o.optString("designStyle", "material3")),
             customAccent = o.optInt("customAccent", Settings().customAccent),
             customBg = o.optInt("customBg", Settings().customBg),
             customParticles = CustomParticles.fromId(o.optString("customParticles", "none")),
+            customParticleColor = o.optInt("customParticleColor", 0),
             bypassRussianApps = o.optBoolean("bypassRussianApps", false),
-            autoNetworkSwitch = o.optBoolean("autoNetworkSwitch", true),
+            autoNetworkSwitch = true, // toggle removed from Settings (5.0): auto always follows the network
             showStars = o.optBoolean("showStars", true),
+            starLevel = o.optInt("starLevel", 3).coerceIn(1, 5),
+            fluentBloom = o.optInt("fluentBloom", 3).coerceIn(0, 5),
+            shootingLevel = o.optInt("shootingLevel", 2).coerceIn(0, 4),
+            navCompact = o.optBoolean("navCompact", false),
+            m3ButtonShape = o.optString("m3ButtonShape", "cookie12"),
+            glassButtonShape = o.optString("glassButtonShape", "drop"),
+            pressEffect = o.optBoolean("pressEffect", true),
+            bgShapes = o.optInt("bgShapes", 4).coerceIn(0, 8),
         )
     }
 
@@ -78,16 +86,24 @@ class Store(context: Context) {
             .put("appFont", s.appFont.id)
             .put("use3dGlobe", s.use3dGlobe)
             .put("themeGridMode", s.themeGridMode)
-            .put("appSounds", s.appSounds)
             .put("designStyle", s.designStyle.id)
             .put("customAccent", s.customAccent)
             .put("customBg", s.customBg)
             .put("customParticles", s.customParticles.id)
+            .put("customParticleColor", s.customParticleColor)
             .put("amoledMode", s.amoledMode)
             .put("lightMode", s.lightMode)
             .put("bypassRussianApps", s.bypassRussianApps)
             .put("autoNetworkSwitch", s.autoNetworkSwitch)
             .put("showStars", s.showStars)
+            .put("starLevel", s.starLevel)
+            .put("fluentBloom", s.fluentBloom)
+            .put("shootingLevel", s.shootingLevel)
+            .put("navCompact", s.navCompact)
+            .put("m3ButtonShape", s.m3ButtonShape)
+            .put("glassButtonShape", s.glassButtonShape)
+            .put("pressEffect", s.pressEffect)
+            .put("bgShapes", s.bgShapes)
         return o
     }
 
@@ -101,8 +117,8 @@ class Store(context: Context) {
     fun findBestServer(): Server? = findNextBestServer(null)
 
     /** Finds the best server excluding a specific server ID (e.g. for failover). */
-    fun findNextBestServer(excludeId: String?): Server? {
-        val servers = loadProviders().flatMap { it.servers }
+    fun findNextBestServer(excludeId: String?, from: List<Server>? = null): Server? {
+        val servers = (from ?: loadProviders().flatMap { it.servers })
             .filter { it.outbounds != null || it.fullConfig != null }
             .filter { excludeId == null || it.id != excludeId }
         if (servers.isEmpty()) return null
@@ -138,18 +154,22 @@ class Store(context: Context) {
      */
     fun resolveAutoServer(): Server? {
         val all = connectableServers()
-        autoLockedServerId?.let { id -> all.firstOrNull { it.id == id }?.takeIf { lockStillFits(it) }?.let { return it } }
+        autoLockedServerId?.let { id -> all.firstOrNull { it.id == id }?.takeIf { lockStillFits(it, all) }?.let { return it } }
         val best = if (loadSettings().autoNetworkSwitch) pickForNetwork(all, onWifiOrEthernet()) ?: findBestServer()
         else findBestServer()
         autoLockedServerId = best?.id
         return best
     }
 
-    /** What Auto would connect to, without locking anything (for UI labels / ping target). */
-    fun peekAutoServer(): Server? {
-        val all = connectableServers()
-        autoLockedServerId?.let { id -> all.firstOrNull { it.id == id }?.takeIf { lockStillFits(it) }?.let { return it } }
-        return findBestServer()
+    /**
+     * What Auto would connect to, without locking anything (for UI labels / ping target). Pass the
+     * servers already in memory: the UI calls this on every ping result, and re-reading + parsing all
+     * providers from disk (several times) each time stalled the main thread on slow phones.
+     */
+    fun peekAutoServer(servers: List<Server>? = null): Server? {
+        val all = (servers ?: loadProviders().flatMap { it.servers }).filter { it.outbounds != null || it.fullConfig != null }
+        autoLockedServerId?.let { id -> all.firstOrNull { it.id == id }?.takeIf { lockStillFits(it, all) }?.let { return it } }
+        return findNextBestServer(null, all)
     }
 
     /**
@@ -157,10 +177,10 @@ class Store(context: Context) {
      * whitelists. Once locked on mobile, Auto used to keep it on home Wi-Fi forever; now the lock
      * is dropped on Wi-Fi/Ethernet and Auto re-picks a regular server.
      */
-    private fun lockStillFits(s: Server): Boolean {
+    private fun lockStillFits(s: Server, all: List<Server>? = null): Boolean {
         val wifi = onWifiOrEthernet()
         // Following the network: the lock must belong to this network's group (Wi-Fi vs mobile)
-        if (loadSettings().autoNetworkSwitch && connectableServers().any { isWlBypass(it) }) return isWlBypass(s) != wifi
+        if (loadSettings().autoNetworkSwitch && (all ?: connectableServers()).any { isWlBypass(it) }) return isWlBypass(s) != wifi
         return !isWlBypass(s) || !wifi
     }
 
@@ -188,6 +208,11 @@ class Store(context: Context) {
         val s = prefs.getString("telegram_user", null) ?: return null
         net.nexus.app.auth.TelegramUser.fromJson(JSONObject(s))
     }.getOrNull()
+
+    /** Username of the last successful website sign-in (offered next time; the password never is). */
+    var lastWebLogin: String
+        get() = prefs.getString("last_web_login", "") ?: ""
+        set(v) { prefs.edit().putString("last_web_login", v).apply() }
 
     fun saveTelegramUser(user: net.nexus.app.auth.TelegramUser?) {
         if (user == null) {

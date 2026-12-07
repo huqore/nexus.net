@@ -4,33 +4,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val countryNames = mapOf(
-    "FINLAND" to "FI", "GERMANY" to "DE", "SWITZERLAND" to "CH", "NETHERLANDS" to "NL", "RUSSIA" to "RU",
-    "SWEDEN" to "SE", "FRANCE" to "FR", "POLAND" to "PL", "TURKEY" to "TR", "KAZAKHSTAN" to "KZ",
-    "USA" to "US", "UNITED" to "US", "UK" to "GB", "BRITAIN" to "GB", "JAPAN" to "JP", "LATVIA" to "LV",
-    "ESTONIA" to "EE", "LITHUANIA" to "LT", "ARMENIA" to "AM", "GEORGIA" to "GE", "SINGAPORE" to "SG",
-)
-
-private fun codeToFlag(code: String): String =
-    code.uppercase().map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
-
-/** Best-effort flag for a server name: an emoji already in the name, "AUTO", an ISO code ("FI", "CH v2") or a country name. */
-fun flagFor(name: String): String {
-    // flag emoji already present (two regional indicator symbols)
-    val cps = name.codePoints().toArray()
-    for (i in 0 until cps.size - 1) {
-        if (cps[i] in 0x1F1E6..0x1F1FF && cps[i + 1] in 0x1F1E6..0x1F1FF) {
-            return String(Character.toChars(cps[i])) + String(Character.toChars(cps[i + 1]))
-        }
-    }
-    val tokens = Regex("[A-Za-z]{2,}").findAll(name).map { it.value.uppercase() }.toList()
-    if (tokens.any { it == "AUTO" }) return "🇺🇳" // UN flag, like the reference UI
-    val iso = Locale.getISOCountries().toSet()
-    tokens.firstOrNull { it.length == 2 && it in iso }?.let { return codeToFlag(it) }
-    tokens.firstNotNullOfOrNull { countryNames[it] }?.let { return codeToFlag(it) }
-    return "🌐" // globe
-}
-
 /** Country of the node behind LTE host #[n]: LTE #1 — Germany, LTE #2 — Finland. */
 fun lteCountry(n: String): String? = when (n) {
     "1" -> "DE"
@@ -91,7 +64,7 @@ private val COUNTRY_EN = linkedMapOf(
     "Германия" to "Germany", "Финляндия" to "Finland", "Нидерланды" to "Netherlands", "Швеция" to "Sweden",
     "Польша" to "Poland", "Франция" to "France", "Великобритания" to "United Kingdom", "США" to "USA",
     "Турция" to "Turkey", "Казахстан" to "Kazakhstan", "Латвия" to "Latvia", "Эстония" to "Estonia",
-    "Литва" to "Lithuania", "Австрия" to "Austria", "Швейцария" to "Switzerland", "Россия" to "Russia",
+    "Литва" to "Lithuania", "Албания" to "Albania", "Австрия" to "Austria", "Швейцария" to "Switzerland", "Россия" to "Russia",
     "Япония" to "Japan", "Сингапур" to "Singapore", "Канада" to "Canada", "Испания" to "Spain", "Италия" to "Italy",
 )
 
@@ -156,4 +129,23 @@ fun protoLabel(p: String): String = when (p) {
     "trojan" -> "TROJAN"
     "shadowsocks" -> "Shadowsocks"
     else -> p.uppercase()
+}
+
+/**
+ * Budget / old phone detection (low-RAM flag, under ~4.5 GB RAM, or Android 9 and older). On such
+ * devices the AGSL refracting glass falls back to the drawn glass and the starry sky runs lighter,
+ * so scrolling and tab switches stay smooth.
+ */
+object Perf {
+    @Volatile var low = false
+        private set
+
+    fun init(ctx: android.content.Context) {
+        val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val mi = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+        low = am?.isLowRamDevice == true ||
+            (mi.totalMem in 1 until 4_500L * 1024 * 1024) ||
+            android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P
+        if (low) LiquidBackdrop.disabled = true
+    }
 }

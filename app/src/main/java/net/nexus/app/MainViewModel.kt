@@ -88,8 +88,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onSubscriptionPinged() {
         val now = System.currentTimeMillis()
-        if (nextAllowedSyncTime > now + 7_500L) {
-            nextAllowedSyncTime = now + 7_500L
+        if (nextAllowedSyncTime > now + SYNC_COOLDOWN_MS) {
+            nextAllowedSyncTime = now + SYNC_COOLDOWN_MS
             updateCooldownTicker()
         }
         wasPingedForNextSync = true
@@ -169,12 +169,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun allServers(): List<Server> = providers.value.flatMap { it.servers }
 
+    /**
+     * Keeps the user's pick valid without ever switching Auto on by itself (owner: Auto only when
+     * the user taps it). A server whose id changed after a subscription refresh is found again by
+     * name; failing that the first regular server is chosen.
+     */
     private fun ensureSelection() {
         val sel = settings.value.selectedServerId
         if (sel == Store.AUTO_SERVER_ID) return
-        if (sel == null || allServers().none { it.id == sel }) {
-            updateSettings { it.copy(selectedServerId = Store.AUTO_SERVER_ID) }
-        }
+        val all = allServers()
+        if (all.isEmpty() || (sel != null && all.any { it.id == sel })) return
+        val prefs = getApplication<Application>().getSharedPreferences("selection", android.content.Context.MODE_PRIVATE)
+        val lastName = prefs.getString("name", null)
+        val lastWl = prefs.getBoolean("wl", false)
+        // Same server by name (exact, then without flags/punctuation); failing that, stay in the same
+        // group: an LTE pick must never silently become a Wi-Fi server (and the other way round).
+        val pick = all.firstOrNull { lastName != null && it.name == lastName }
+            ?: all.firstOrNull { lastName != null && NexusSync.normName(it.name) == NexusSync.normName(lastName) }
+            ?: all.firstOrNull { Store.isWlBypass(it) == lastWl }
+            ?: all.firstOrNull { !Store.isWlBypass(it) } ?: all.first()
+        updateSettings { it.copy(selectedServerId = pick.id) }
+    }
+
+    private fun rememberSelectionName(serverId: String) {
+        val s = allServers().firstOrNull { it.id == serverId } ?: return
+        getApplication<Application>().getSharedPreferences("selection", android.content.Context.MODE_PRIVATE).edit()
+            .putString("name", s.name).putBoolean("wl", Store.isWlBypass(s)).apply()
     }
 
     private fun cleanupDuplicateNexusProviders() {
@@ -234,8 +254,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun mergeServers(old: List<Server>, new: List<Server>): List<Server> = NexusSync.mergeServers(old, new)
 
     /** Replaces the account's NEXUS servers, keeping ids, selection and pings of the ones still there. */
-    private fun setNexusServers(servers: List<Server>, upload: Long, download: Long, total: Long, expireAt: Long) {
-        mutate { NexusSync.withNexus(it, servers, upload, download, total, expireAt) }
+    private fun setNexusServers(servers: List<Server>, upload: Long, download: Long, total: Long, expireAt: Long, fallback: Boolean = false) {
+        val sel = settings.value.selectedServerId
+        mutate {
+            val merged = NexusSync.withNexus(it, servers, upload, download, total, expireAt)
+            if (fallback) NexusSync.keepSelected(it, merged, sel) else merged
+        }
         ensureSelection()
     }
 
@@ -253,17 +277,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault(0L)
 
     private fun upsertSubscription(url: String, r: FetchResult) {
+        // The account's own subscription feeds the same NEXUS group as the handshake (ids, pings and
+        // the user's pick survive); it used to replace the group with fresh random ids, which lost the
+        // selected LTE server and fell back to the first regular one.
+        if (net.nexus.app.data.ApiHosts.isNexusSubUrl(url) || r.name.contains("NEXUS", ignoreCase = true)) {
+            if (r.servers.isNotEmpty()) setNexusServers(r.servers, r.upload, r.download, r.total, r.expireAt, fallback = true)
+            return
+        }
         mutate { list ->
-            val isNexus = net.nexus.app.data.ApiHosts.isNexusSubUrl(url) || r.name.contains("NEXUS", ignoreCase = true)
             val existing = list.firstOrNull { it.url == url }
-            val baseList = if (isNexus) {
-                list.filterNot {
-                    net.nexus.app.data.ApiHosts.isNexusSubUrl(it.url) ||
-                    (it.name.contains("NEXUS", ignoreCase = true) && !it.isLocal)
-                }
-            } else {
-                list.filterNot { it.url == url }
-            }
+            val baseList = list.filterNot { it.url == url }
 
             val p = (existing ?: Provider(id = java.util.UUID.randomUUID().toString(), name = r.name, url = url)).copy(
                 name = r.name,
@@ -291,7 +314,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val cdMs = if (wasPingedForNextSync) 7_500L else 15_000L
+        val cdMs = SYNC_COOLDOWN_MS // owner: a refresh every 5 s is fine
         wasPingedForNextSync = false
         startCooldown(cdMs)
 
@@ -311,13 +334,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshAllSubscriptions(quiet: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
-            providers.value.filter { !it.isLocal && !it.url.isNullOrBlank() }.forEach { p ->
-                val url = p.url ?: return@forEach
-                try {
-                    val r = SubscriptionFetcher.fetch(url)
-                    upsertSubscription(url, r)
-                } catch (e: Exception) {
-                    if (!quiet) emit(R.string.refresh_failed, e.message ?: e.javaClass.simpleName)
+            // In parallel, and with the device id like a manual refresh (the panel's device limit
+            // could reject a background fetch that came without X-HWID).
+            val hwid = store.getOrCreateHwid()
+            providers.value.filter { !it.isLocal && !it.url.isNullOrBlank() }.map { p ->
+                launch {
+                    val url = p.url ?: return@launch
+                    try {
+                        val r = SubscriptionFetcher.fetch(url, hwid)
+                        upsertSubscription(url, r)
+                    } catch (e: Exception) {
+                        if (!quiet) emit(R.string.refresh_failed, e.message ?: e.javaClass.simpleName)
+                    }
                 }
             }
         }
@@ -347,6 +375,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var switchJob: Job? = null
 
+    /** Picks up a server switched from a home-screen widget (it writes the stored settings). */
+    fun reloadSelection() {
+        val stored = store.loadSettings().selectedServerId
+        if (stored != settings.value.selectedServerId) settings.update { it.copy(selectedServerId = stored) }
+    }
+
     fun select(serverId: String) {
         // Tapping "Auto-select" (again) lets Auto pick a fresh server on the next connect.
         if (serverId == Store.AUTO_SERVER_ID) store.autoLockedServerId = null
@@ -354,6 +388,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (oldId == serverId) return
 
         updateSettings { it.copy(selectedServerId = serverId) }
+        rememberSelectionName(serverId)
 
         val isVpnActive = VpnState.status.value == VpnStatus.CONNECTED ||
                           VpnState.status.value == VpnStatus.CONNECTING ||
@@ -394,11 +429,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pingServers(servers: List<Server>) {
-        if (servers.isEmpty()) return
+    fun pingServers(all: List<Server>) {
+        if (all.isEmpty()) return
         val now = System.currentTimeMillis()
-        if (pinging.value.isNotEmpty() || isPingCooldownActive.value || now < pingLockUntil) {
-            return
+        // A new ping may start every 2.5 s, even while the last one is still finishing (servers that
+        // are still being measured are skipped). It used to wait for every server first.
+        if (now < pingLockUntil) return
+        val servers = all.filter { it.id !in pinging.value }
+        if (servers.isEmpty()) return
+        pingLockUntil = now + PING_COOLDOWN_MS
+        isPingCooldownActive.value = true
+        pingLockJob?.cancel()
+        pingLockJob = viewModelScope.launch {
+            delay(PING_COOLDOWN_MS)
+            isPingCooldownActive.value = false
         }
         onSubscriptionPinged()
         viewModelScope.launch(Dispatchers.IO) {
@@ -415,6 +459,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             // show the real delay to the CDN entrance instead of "n/a"
                             ?: cfg?.takeIf { Store.isWlBypass(s) }?.let { net.nexus.app.core.CdnPing.measure(it).takeIf { v -> v > 0 } }
                             ?: -2
+                        // Always the fresh result: keeping the last good value hid every new measurement
+                        // (a server showed the same 73 ms all day). Refreshes keep it via mergeServers.
                         providers.update { l -> l.map { p -> p.copy(servers = p.servers.map { if (it.id == s.id) it.copy(pingMs = ms) else it }) } }
                         pinging.update { it - s.id }
                         s.id to ms
@@ -423,16 +469,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.awaitAll()
             store.saveProviders(providers.value)
             pinging.update { it - ids }
-
-            if (pinging.value.isEmpty()) {
-                pingLockUntil = System.currentTimeMillis() + 2000L
-                isPingCooldownActive.value = true
-                pingLockJob?.cancel()
-                pingLockJob = viewModelScope.launch {
-                    delay(2000L)
-                    isPingCooldownActive.value = false
-                }
-            }
         }
     }
 
@@ -444,7 +480,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun checkSelected() {
         val selId = settings.value.selectedServerId
         val target = if (selId == Store.AUTO_SERVER_ID) {
-            store.peekAutoServer()
+            store.peekAutoServer(allServers())
         } else {
             allServers().firstOrNull { it.id == selId }
         } ?: return
@@ -463,7 +499,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoCheckUpdates(enabled: Boolean) = updateSettings { it.copy(autoCheckUpdates = enabled) }
     fun setAutoConnectOnBoot(enabled: Boolean) = updateSettings { it.copy(autoConnectOnBoot = enabled) }
     fun setHapticIntensity(intensity: net.nexus.app.data.HapticIntensity) = updateSettings { it.copy(hapticIntensity = intensity) }
-    fun setAppSounds(enabled: Boolean) = updateSettings { it.copy(appSounds = enabled) }
     fun setKillSwitch(enabled: Boolean) = updateSettings { it.copy(killSwitch = enabled) }
     fun setBypassRussianApps(enabled: Boolean) = updateSettings { it.copy(bypassRussianApps = enabled) }
     fun setAutoNetworkSwitch(enabled: Boolean) {
@@ -475,10 +510,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setAppFont(font: net.nexus.app.data.AppFont) = updateSettings { it.copy(appFont = font) }
     fun setDesignStyle(style: net.nexus.app.data.DesignStyle) = updateSettings { it.copy(designStyle = style) }
     fun setShowStars(on: Boolean) = updateSettings { it.copy(showStars = on) }
+    fun setStarLevel(v: Int) = updateSettings { it.copy(starLevel = v.coerceIn(1, 5)) }
+    fun setFluentBloom(v: Int) = updateSettings { it.copy(fluentBloom = v.coerceIn(0, 5)) }
+    fun setShootingLevel(v: Int) = updateSettings { it.copy(shootingLevel = v.coerceIn(0, 4)) }
+    fun setNavCompact(on: Boolean) = updateSettings { it.copy(navCompact = on) }
+    fun setM3ButtonShape(id: String) = updateSettings { it.copy(m3ButtonShape = id) }
+    fun setGlassButtonShape(id: String) = updateSettings { it.copy(glassButtonShape = id) }
+    fun setPressEffect(on: Boolean) = updateSettings { it.copy(pressEffect = on) }
+    fun setBgShapes(count: Int) = updateSettings { it.copy(bgShapes = count.coerceIn(0, 8)) }
     fun setAmoledMode(on: Boolean) = updateSettings { it.copy(amoledMode = on, lightMode = if (on) false else it.lightMode) }
     fun setLightMode(on: Boolean) = updateSettings { it.copy(lightMode = on, amoledMode = if (on) false else it.amoledMode) }
-    fun setCustomTheme(accent: Int, bg: Int, particles: net.nexus.app.data.CustomParticles) = updateSettings {
-        it.copy(customAccent = accent, customBg = bg, customParticles = particles, appTheme = net.nexus.app.data.AppTheme.CUSTOM)
+    fun setCustomTheme(accent: Int, bg: Int, particles: net.nexus.app.data.CustomParticles, particleColor: Int = 0) = updateSettings {
+        it.copy(customAccent = accent, customBg = bg, customParticles = particles, customParticleColor = particleColor, appTheme = net.nexus.app.data.AppTheme.CUSTOM)
     }
     fun setAppIcon(icon: net.nexus.app.data.AppIcon) {
         updateSettings { it.copy(appIcon = icon) }
@@ -727,6 +770,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun lastWebLogin(): String = store.lastWebLogin
+
     fun loginWithWebsite(identifier: String, pass: String, onSuccess: () -> Unit) {
         if (identifier.isBlank() || pass.isBlank()) {
             webLoginError.value = getApplication<android.app.Application>().getString(R.string.login_fill_all)
@@ -738,6 +783,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val res = TelegramAuthManager.loginWithWebsite(identifier, pass)
                 if (res.success && res.user != null) {
+                    store.lastWebLogin = identifier.trim()
                     webLoginError.value = null
                     isWebLoggingIn.value = false
                     withContext(Dispatchers.Main) {
@@ -921,7 +967,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     telegramUser.value = finalUser
                     store.saveTelegramUser(finalUser)
-                    setNexusServers(fetchResult.servers, fetchResult.upload, fetchResult.download, fetchResult.total, fetchResult.expireAt)
+                    setNexusServers(fetchResult.servers, fetchResult.upload, fetchResult.download, fetchResult.total, fetchResult.expireAt, fallback = true)
                     serverCount = fetchResult.servers.size
                 }
             }
@@ -951,7 +997,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val cdMs = if (wasPingedForNextSync) 7_500L else 15_000L
+        val cdMs = SYNC_COOLDOWN_MS // owner: a refresh every 5 s is fine
         wasPingedForNextSync = false
         startCooldown(cdMs)
 
@@ -977,6 +1023,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 // Fallback 1: If handshake failed or returned no servers, refresh user via RemnaWave API and fetch subscription URL directly
+                var fromFallback = false
                 if (!hs.success || hs.servers.isEmpty()) {
                     val refreshedUser = TelegramAuthManager.refreshFromRemnaWave(user)
                     val effectiveUrl = refreshedUser.subscriptionUrl.ifBlank { user.subscriptionUrl }
@@ -989,6 +1036,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 user = refreshedUser,
                                 servers = fetchResult.servers
                             )
+                            fromFallback = true
                         }
                     }
                 }
@@ -1000,7 +1048,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     net.nexus.app.auth.SubscriptionNotifier.checkAndNotify(getApplication(), activeUser)
 
                     if (hs.servers.isNotEmpty()) {
-                        setNexusServers(hs.servers, activeUser.usedTrafficBytes, 0, activeUser.trafficLimitBytes, expSecondsOf(activeUser))
+                        setNexusServers(hs.servers, activeUser.usedTrafficBytes, 0, activeUser.trafficLimitBytes, expSecondsOf(activeUser), fallback = fromFallback)
                         if (!quiet) {
                             emit(R.string.tg_sync_success, hs.servers.size)
                         }
@@ -1018,7 +1066,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val fetchResult = runCatching { SubscriptionFetcher.fetch(effectiveUrl, hwid) }.getOrNull()
                         if (fetchResult != null && fetchResult.servers.isNotEmpty()) {
                             // Same NEXUS group as the handshake fills: no second copy of the servers.
-                            setNexusServers(fetchResult.servers, fetchResult.upload, fetchResult.download, fetchResult.total, fetchResult.expireAt)
+                            setNexusServers(fetchResult.servers, fetchResult.upload, fetchResult.download, fetchResult.total, fetchResult.expireAt, fallback = true)
                             fallbackSuccess = true
                             if (!quiet) emit(R.string.tg_sync_success, fetchResult.servers.size)
                         }
@@ -1055,5 +1103,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.saveTelegramUser(null)
         emit(R.string.tg_auth_logged_out)
     }
-}
 
+    private companion object {
+        const val PING_COOLDOWN_MS = 2_500L
+        const val SYNC_COOLDOWN_MS = 5_000L
+    }
+}

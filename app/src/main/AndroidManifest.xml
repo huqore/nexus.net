@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- needed by the persisted update-check job (JobInfo.setPersisted), not for auto-connect -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -13,14 +15,13 @@
         tools:ignore="QueryAllPackagesPermission" />
     <!-- needed to install APK updates from inside the app -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".NexusApp"
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher_nexus_white"
-        android:roundIcon="@mipmap/ic_launcher_nexus_white_round"
+        android:icon="@mipmap/ic_launcher_margy_main"
+        android:roundIcon="@mipmap/ic_launcher_margy_main_round"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
@@ -57,8 +58,36 @@
             android:exported="true"
             android:enabled="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher_nexus_white"
-            android:roundIcon="@mipmap/ic_launcher_nexus_white_round">
+            android:icon="@mipmap/ic_launcher_margy_main"
+            android:roundIcon="@mipmap/ic_launcher_margy_main_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherMd3"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_nexus_m3"
+            android:roundIcon="@mipmap/ic_launcher_nexus_m3_round">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherMargyN"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="@string/app_name"
+            android:icon="@mipmap/ic_launcher_margyn"
+            android:roundIcon="@mipmap/ic_launcher_margyn_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -85,8 +114,8 @@
             android:exported="true"
             android:enabled="false"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round">
+            android:icon="@mipmap/ic_launcher_violet_nexus"
+            android:roundIcon="@mipmap/ic_launcher_violet_nexus_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -99,8 +128,8 @@
             android:exported="true"
             android:enabled="false"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher_grey"
-            android:roundIcon="@mipmap/ic_launcher_grey_round">
+            android:icon="@mipmap/ic_launcher_grey_nexus"
+            android:roundIcon="@mipmap/ic_launcher_grey_nexus_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -113,8 +142,8 @@
             android:exported="true"
             android:enabled="false"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher_black"
-            android:roundIcon="@mipmap/ic_launcher_black_round">
+            android:icon="@mipmap/ic_launcher_dark_sayko"
+            android:roundIcon="@mipmap/ic_launcher_dark_sayko_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -127,8 +156,8 @@
             android:exported="true"
             android:enabled="false"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher_inversion"
-            android:roundIcon="@mipmap/ic_launcher_inversion_round">
+            android:icon="@mipmap/ic_launcher_nexus_white"
+            android:roundIcon="@mipmap/ic_launcher_nexus_white_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -141,8 +170,8 @@
             android:exported="true"
             android:enabled="false"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher_violet"
-            android:roundIcon="@mipmap/ic_launcher_violet_round">
+            android:icon="@mipmap/ic_launcher_white_sayko"
+            android:roundIcon="@mipmap/ic_launcher_white_sayko_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -155,8 +184,8 @@
             android:exported="true"
             android:enabled="false"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher_nya"
-            android:roundIcon="@mipmap/ic_launcher_nya_round">
+            android:icon="@mipmap/ic_launcher_nexus_m3"
+            android:roundIcon="@mipmap/ic_launcher_nexus_m3_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -195,24 +224,28 @@
             </intent-filter>
         </service>
 
-        <receiver
-            android:name=".vpn.BootReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
-
         <!-- Dedicated non-exported receiver for widget toggle button to prevent 3rd-party component hijacking -->
         <receiver
             android:name=".vpn.NexusWidgetToggleReceiver"
             android:exported="false" />
 
         <!-- Home screen App Widget -->
+        <!-- Home screen widgets: exported only for the launcher's APPWIDGET_UPDATE; buttons go to the
+             non-exported NexusWidgetToggleReceiver -->
+        <receiver
+            android:name=".vpn.NexusWidgetSmall"
+            android:label="@string/widget_small_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nexus_widget_small_info" />
+        </receiver>
         <receiver
             android:name=".vpn.NexusAppWidgetProvider"
-            android:label="@string/app_name"
+            android:label="@string/widget_main_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -220,6 +253,28 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nexus_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".vpn.NexusWidgetStrip"
+            android:label="@string/widget_strip_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nexus_widget_strip_info" />
+        </receiver>
+        <receiver
+            android:name=".vpn.NexusWidgetPanel"
+            android:label="@string/widget_panel_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nexus_widget_panel_info" />
         </receiver>
 
         <!-- lets AppCompat remember the chosen app language on Android < 13 -->

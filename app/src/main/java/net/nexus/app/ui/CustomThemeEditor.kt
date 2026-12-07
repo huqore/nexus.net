@@ -20,8 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import net.nexus.app.R
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 private val AccentPresets = listOf(
     0xFF8B5CF6, 0xFF6366F1, 0xFF3B82F6, 0xFF0EA5E9, 0xFF14B8A6, 0xFF22C55E,
@@ -49,16 +51,19 @@ private val AccentPresets = listOf(
     0xFFFFFFFF, 0xFF000000, // pure white and pure black accents
 ).map { Color(it) }
 
-private enum class BgKind { DARK, AMOLED, LIGHT, WHITE }
+// Light and white were two identical-looking options; only one light background is offered.
+private val ParticlePresets = listOf(0xFFFFFFFF, 0xFFFF85A1, 0xFF7DD3FC, 0xFFFFC857, 0xFF5EEAD4, 0xFFC4B5FD).map { Color(it) }
+
+private enum class BgKind { DARK, AMOLED, LIGHT }
 
 private fun hsvColor(h: Float, s: Float, v: Float) =
     Color(android.graphics.Color.HSVToColor(floatArrayOf(h.coerceIn(0f, 359.9f), s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
 
-private fun bgFor(kind: BgKind, hue: Float): Color = when (kind) {
-    BgKind.DARK -> hsvColor(hue, 0.38f, 0.055f)
+// [tinted] = false for white/black/grey accents: their hue is meaningless (0 = red), so no tint
+private fun bgFor(kind: BgKind, hue: Float, tinted: Boolean = true): Color = when (kind) {
+    BgKind.DARK -> hsvColor(hue, if (tinted) 0.38f else 0f, 0.055f)
     BgKind.AMOLED -> Color.Black
-    BgKind.LIGHT -> hsvColor(hue, 0.04f, 0.98f)
-    BgKind.WHITE -> Color.White
+    BgKind.LIGHT -> hsvColor(hue, if (tinted) 0.04f else 0f, 0.98f)
 }
 
 /**
@@ -70,10 +75,13 @@ fun CustomThemeEditor(
     initialAccent: Int,
     initialBg: Int,
     initialParticles: net.nexus.app.data.CustomParticles = net.nexus.app.data.CustomParticles.NONE,
+    initialParticleColor: Int = 0,
     onDismiss: () -> Unit,
-    onApply: (accent: Int, bg: Int, particles: net.nexus.app.data.CustomParticles) -> Unit,
+    onApply: (accent: Int, bg: Int, particles: net.nexus.app.data.CustomParticles, particleColor: Int) -> Unit,
 ) {
     var particles by remember { androidx.compose.runtime.mutableStateOf(initialParticles) }
+    // 0 = natural colours, 1 = follow the accent, otherwise a fixed ARGB colour
+    var particleColor by remember { androidx.compose.runtime.mutableIntStateOf(initialParticleColor) }
     val start = remember {
         FloatArray(3).also { android.graphics.Color.colorToHSV(initialAccent, it) }
     }
@@ -86,7 +94,6 @@ fun CustomThemeEditor(
         mutableIntStateOf(
             when {
                 c.red + c.green + c.blue < 0.02f -> BgKind.AMOLED.ordinal
-                c.red + c.green + c.blue > 2.99f -> BgKind.WHITE.ordinal
                 (0.299f * c.red + 0.587f * c.green + 0.114f * c.blue) > 0.5f -> BgKind.LIGHT.ordinal
                 else -> BgKind.DARK.ordinal
             }
@@ -94,61 +101,96 @@ fun CustomThemeEditor(
     }
 
     val accent = hsvColor(hue, sat, value)
-    val bg = bgFor(BgKind.entries[bgKind], hue)
+    val bg = bgFor(BgKind.entries[bgKind], hue, tinted = sat >= 0.12f && value > 0.05f)
     val p = remember(accent, bg) { customPalette(accent, bg) }
     // Readable text on the accent: dark on bright accents (yellow, lime), white otherwise.
     val onAccent = if (accent.luminance() > 0.55f) Color(0xFF14121A) else Color.White
+
+    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
+    val glass = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS
+    val light = NX.isLightTheme
+    // Each design style gets its own editor: M3 tonal surfaces and pills, glass panes with lit rims
+    val sheet = RoundedCornerShape(if (glass) 36.dp else 28.dp)
+    val label: @Composable (Int) -> Unit = { id ->
+        Text(
+            stringResource(id),
+            color = if (m3) NX.md3.primary else if (glass) NX.accentLight else NX.muted2,
+            fontSize = if (m3) 14.sp else 13.sp, fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val chipShape = RoundedCornerShape(percent = 50)
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(NX.sheetBg.copy(alpha = 1f))
-                .background(NX.card)
-                .border(1.dp, NX.cardBorder, RoundedCornerShape(28.dp))
+                .clip(sheet)
+                .then(
+                    when {
+                        m3 -> Modifier.background(NX.md3.surfaceContainerHigh)
+                        glass -> Modifier
+                            .background(NX.sheetBg.copy(alpha = 0.92f))
+                            .background(Glass.fill(light, 2))
+                            .nxBorder(sheet)
+                        else -> Modifier
+                            .background(NX.sheetBg.copy(alpha = 1f))
+                            .background(NX.card)
+                            .border(1.dp, NX.cardBorder, sheet)
+                    }
+                )
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
+                .padding(if (m3) 24.dp else 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(stringResource(R.string.custom_theme_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NX.text)
+            Text(
+                stringResource(R.string.custom_theme_title),
+                fontSize = if (m3) 24.sp else 20.sp, fontWeight = if (m3) FontWeight.Normal else FontWeight.Bold,
+                color = if (m3) NX.md3.onSurface else NX.text,
+            )
 
-            // Live preview built from the chosen colours.
-            Column(
+            // Live preview: a small home screen in the chosen colours, with the particles falling in it.
+            val tint: Color? = when (particleColor) { 0 -> null; 1 -> accent; else -> Color(particleColor) }
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(if (glass) 28.dp else 20.dp))
                     .background(p.bg)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .border(1.dp, if (glass) Color.White.copy(alpha = 0.18f) else p.cardBorder, RoundedCornerShape(if (glass) 28.dp else 20.dp)),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.card)
-                        .border(1.dp, p.cardBorder, RoundedCornerShape(14.dp)).padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(28.dp).clip(CircleShape).background(p.accentDim), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(p.accent))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(stringResource(R.string.custom_preview_text), color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("NEXUS.net", color = p.muted, fontSize = 11.sp)
-                    }
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.42f)
+                    drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), center = c, radius = size.width * 0.55f), radius = size.width * 0.55f, center = c)
                 }
-                Box(
-                    Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(12.dp)).background(p.accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.custom_apply),
-                        color = onAccent,
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    )
+                when (particles) {
+                    net.nexus.app.data.CustomParticles.SAKURA -> SakuraPetalsOverlay(tint = tint)
+                    net.nexus.app.data.CustomParticles.SNOW -> WinterSnowOverlay(tint = tint)
+                    net.nexus.app.data.CustomParticles.ASH -> AshEmbersOverlay(tint = tint)
+                    net.nexus.app.data.CustomParticles.NONE -> Unit
+                }
+                Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("NEXUS", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Black)
+                        Text(".net", color = p.accentLight, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    PreviewPowerButton(accent, onAccent, m3, glass)
+                    Spacer(Modifier.weight(1f))
+                    val cardShape = if (glass) chipShape else RoundedCornerShape(if (m3) 16.dp else 14.dp)
+                    Row(
+                        Modifier.fillMaxWidth().clip(cardShape)
+                            .background(if (glass) Color.White.copy(alpha = 0.10f) else p.card)
+                            .border(1.dp, if (glass) Color.White.copy(alpha = 0.22f) else p.cardBorder, cardShape)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // the same card as on the home screen, with its real hint, not a caption about the preview
+                        Text(stringResource(R.string.server_card_hint), color = p.muted2, fontSize = 12.sp, maxLines = 1)
+                    }
                 }
             }
 
-            Text(stringResource(R.string.custom_accent), color = NX.muted2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            label(R.string.custom_accent)
             // Presets
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccentPresets.chunked(7).forEach { row ->
@@ -158,11 +200,9 @@ fun CustomThemeEditor(
                             // Black/white have no hue: picking them keeps the hue (it still tints the background)
                             val grey = hsv[1] < 0.01f
                             val sel = (grey || kotlin.math.abs(hsv[0] - hue) < 2f) && kotlin.math.abs(hsv[1] - sat) < 0.03f && kotlin.math.abs(hsv[2] - value) < 0.03f
-                            Box(
-                                Modifier.size(34.dp).clip(CircleShape).background(c)
-                                    .border(if (sel) 3.dp else 1.dp, if (sel) NX.text else NX.cardBorder, CircleShape)
-                                    .clickable { if (!grey) hue = hsv[0]; sat = hsv[1]; value = hsv[2] },
-                                contentAlignment = Alignment.Center,
+                            Swatch(
+                                fill = Brush.linearGradient(listOf(c, c)), selected = sel, m3 = m3, glass = glass,
+                                onClick = { if (!grey) hue = hsv[0]; sat = hsv[1]; value = hsv[2] },
                             ) {
                                 if (sel) Icon(Icons.Filled.Check, null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(18.dp))
                             }
@@ -171,68 +211,102 @@ fun CustomThemeEditor(
                 }
             }
 
-            // Hue / saturation / brightness
-            ColorSlider(stringResource(R.string.custom_hue), hue, 0f..359.9f,
-                Brush.horizontalGradient((0..6).map { hsvColor(it * 60f, sat, value) })) { hue = it }
-            ColorSlider(stringResource(R.string.custom_saturation), sat, 0f..1f,
-                Brush.horizontalGradient(listOf(hsvColor(hue, 0f, value), hsvColor(hue, 1f, value)))) { sat = it }
-            ColorSlider(stringResource(R.string.custom_brightness), value, 0f..1f,
-                Brush.horizontalGradient(listOf(hsvColor(hue, sat, 0f), hsvColor(hue, sat, 1f)))) { value = it }
+            // Hue / saturation / brightness: M3 wavy sliders, glass drops, Fluent bars
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SliderLabel(stringResource(R.string.custom_hue), m3)
+                NxColorSlider(hue, 0f..359.9f, Brush.horizontalGradient((0..6).map { hsvColor(it * 60f, sat, value) })) { hue = it }
+                SliderLabel(stringResource(R.string.custom_saturation), m3)
+                NxColorSlider(sat, 0f..1f, Brush.horizontalGradient(listOf(hsvColor(hue, 0f, value), hsvColor(hue, 1f, value)))) { sat = it }
+                SliderLabel(stringResource(R.string.custom_brightness), m3)
+                NxColorSlider(value, 0f..1f, Brush.horizontalGradient(listOf(hsvColor(hue, sat, 0f), hsvColor(hue, sat, 1f)))) { value = it }
+            }
 
-            Text(stringResource(R.string.custom_background), color = NX.muted2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    BgKind.DARK to R.string.custom_bg_dark,
-                    BgKind.AMOLED to R.string.custom_bg_amoled,
-                    BgKind.LIGHT to R.string.custom_bg_light,
-                    BgKind.WHITE to R.string.custom_bg_white,
-                ).forEach { (kind, label) ->
-                    val sel = bgKind == kind.ordinal
-                    val swatch = bgFor(kind, hue)
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .border(if (sel) 2.dp else 1.dp, if (sel) NX.accent else NX.cardBorder, RoundedCornerShape(14.dp))
-                            .clickable { bgKind = kind.ordinal }
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(8.dp)).background(swatch)
-                            .border(1.dp, NX.cardBorder.copy(alpha = 0.6f), RoundedCornerShape(8.dp)))
-                        Spacer(Modifier.height(6.dp))
-                        Text(stringResource(label), color = if (sel) NX.text else NX.muted, fontSize = 12.sp, maxLines = 1)
+            label(R.string.custom_background)
+            // M3: connected button group whose chosen button morphs into a pill; glass: a drop
+            // flowing between panes; Fluent: chips
+            NxChoiceGroup(
+                options = BgKind.entries.toList(),
+                selected = BgKind.entries[bgKind],
+                onSelect = { bgKind = it.ordinal },
+                height = 52.dp,
+            ) { kind, sel ->
+                val swatch = bgFor(kind, hue, tinted = sat >= 0.12f && value > 0.05f)
+                Box(
+                    Modifier.size(16.dp).clip(CircleShape).background(swatch)
+                        .border(1.dp, androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.6f), CircleShape)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(when (kind) { BgKind.DARK -> R.string.custom_bg_dark; BgKind.AMOLED -> R.string.custom_bg_amoled; BgKind.LIGHT -> R.string.custom_bg_light }),
+                    fontSize = 13.sp, maxLines = 1, softWrap = false,
+                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                    color = androidx.compose.material3.LocalContentColor.current,
+                )
+            }
+
+            label(R.string.custom_particles)
+            NxChoiceGroup(
+                options = net.nexus.app.data.CustomParticles.entries.toList(),
+                selected = particles,
+                onSelect = { particles = it },
+                height = 44.dp,
+            ) { kind, sel ->
+                AnimatedCheck(sel && m3)
+                Text(
+                    stringResource(when (kind) {
+                        net.nexus.app.data.CustomParticles.NONE -> R.string.particles_none
+                        net.nexus.app.data.CustomParticles.SAKURA -> R.string.particles_sakura
+                        net.nexus.app.data.CustomParticles.SNOW -> R.string.particles_snow
+                        net.nexus.app.data.CustomParticles.ASH -> R.string.particles_ash
+                    }),
+                    fontSize = 12.5.sp, maxLines = 1, softWrap = false,
+                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                    color = androidx.compose.material3.LocalContentColor.current,
+                )
+            }
+
+            if (particles != net.nexus.app.data.CustomParticles.NONE) {
+                label(R.string.custom_particle_color)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    // natural, follow accent, then fixed colours
+                    val options = listOf(0, 1) + ParticlePresets.map { it.toArgb() }
+                    options.forEach { opt ->
+                        val sel = particleColor == opt
+                        Swatch(
+                            fill = when (opt) {
+                                0 -> Brush.sweepGradient(listOf(Color(0xFFFF85A1), Color(0xFFBAE6FD), Color(0xFFFFB347), Color(0xFFFF85A1)))
+                                1 -> Brush.linearGradient(listOf(accent, accent))
+                                else -> Brush.linearGradient(listOf(Color(opt), Color(opt)))
+                            },
+                            selected = sel, m3 = m3, glass = glass,
+                            onClick = { particleColor = opt },
+                            modifier = Modifier.semantics { contentDescription = if (opt == 0) "natural" else if (opt == 1) "accent" else "colour" },
+                        ) {
+                            if (opt == 1) Text("A", color = onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            else if (sel) Icon(Icons.Filled.Check, null, tint = if (opt != 0 && Color(opt).luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
 
-            Text(stringResource(R.string.custom_particles), color = NX.muted2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    net.nexus.app.data.CustomParticles.NONE to R.string.particles_none,
-                    net.nexus.app.data.CustomParticles.SAKURA to R.string.particles_sakura,
-                    net.nexus.app.data.CustomParticles.SNOW to R.string.particles_snow,
-                    net.nexus.app.data.CustomParticles.ASH to R.string.particles_ash,
-                ).forEach { (kind, label) ->
-                    val sel = particles == kind
-                    Box(
-                        Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(19.dp))
-                            .background(if (sel) accent else NX.chip)
-                            .clickable { particles = kind },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(stringResource(label), color = if (sel) onAccent else NX.text, fontSize = 12.sp,
-                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-                    }
-                }
-            }
-
+            val btn = if (m3 || glass) chipShape else RoundedCornerShape(14.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
-                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(NX.chip).clickable(onClick = onDismiss),
+                    Modifier.weight(1f).height(if (m3) 48.dp else 46.dp).clip(btn)
+                        .then(
+                            when {
+                                m3 -> Modifier.border(1.dp, NX.md3.outlineVariant, btn) // M3 outlined button
+                                glass -> Modifier.background(Glass.fill(light, 1)).border(0.8.dp, Color.White.copy(alpha = 0.22f), btn)
+                                else -> Modifier.background(NX.chip)
+                            }
+                        )
+                        .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
-                ) { Text(stringResource(R.string.custom_cancel), color = NX.text, fontWeight = FontWeight.SemiBold) }
+                ) { Text(stringResource(R.string.custom_cancel), color = if (m3) NX.md3.primary else NX.text, fontWeight = FontWeight.SemiBold) }
                 Box(
-                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(accent)
-                        .clickable { onApply(accent.toArgb(), bg.toArgb(), particles) },
+                    Modifier.weight(1f).height(if (m3) 48.dp else 46.dp).clip(btn).background(accent)
+                        .then(if (glass) Modifier.border(0.8.dp, Color.White.copy(alpha = 0.45f), btn) else Modifier)
+                        .clickable { onApply(accent.toArgb(), bg.toArgb(), particles, particleColor) },
                     contentAlignment = Alignment.Center,
                 ) { Text(stringResource(R.string.custom_apply), color = onAccent, fontWeight = FontWeight.Bold) }
             }
@@ -241,19 +315,78 @@ fun CustomThemeEditor(
 }
 
 @Composable
-private fun ColorSlider(label: String, v: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit) {
-    Column {
-        Text(label, color = NX.muted, fontSize = 12.sp)
-        Box(contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(track))
-            Slider(
-                value = v, onValueChange = onChange, valueRange = range,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.Transparent,
-                    inactiveTrackColor = Color.Transparent,
-                ),
-            )
+private fun SliderLabel(text: String, m3: Boolean) {
+    Text(text, color = if (m3) NX.md3.onSurfaceVariant else NX.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** M3 selected check that grows in from nothing (the chip text slides aside to make room). */
+@Composable
+private fun AnimatedCheck(visible: Boolean) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.expandHorizontally() + androidx.compose.animation.scaleIn(),
+        exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.scaleOut(),
+    ) {
+        Row {
+            Icon(Icons.Filled.Check, null, tint = androidx.compose.material3.LocalContentColor.current, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(3.dp))
         }
+    }
+}
+
+/** Round colour swatch; the chosen one: M3 morphs into a rounded square with a ring, glass gets a lit rim. */
+@Composable
+private fun Swatch(
+    fill: Brush, selected: Boolean, m3: Boolean, glass: Boolean, onClick: () -> Unit,
+    modifier: Modifier = Modifier, content: @Composable () -> Unit,
+) {
+    val corner by androidx.compose.animation.core.animateDpAsState(if (m3 && selected) 11.dp else 17.dp, label = "swatchCorner")
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier.size(34.dp)
+            .then(if (m3 && selected) Modifier.border(2.dp, NX.md3.primary, shape).padding(3.dp) else Modifier)
+            .clip(shape)
+            .background(fill)
+            .then(
+                when {
+                    m3 -> Modifier
+                    glass -> Modifier
+                        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.12f))))
+                        .border(if (selected) 2.dp else 0.8.dp, Color.White.copy(alpha = if (selected) 0.95f else 0.4f), shape)
+                    else -> Modifier.border(if (selected) 3.dp else 1.dp, if (selected) NX.text else NX.cardBorder, shape)
+                }
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** Preview power button in the style the app uses: M3 cookie, glass drop, Fluent circle. */
+@Composable
+private fun PreviewPowerButton(accent: Color, onAccent: Color, m3: Boolean, glass: Boolean) {
+    Box(Modifier.size(70.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            when {
+                m3 -> {
+                    val path = androidx.compose.ui.graphics.Path()
+                    ButtonShapes.path(path, ButtonShapes.radii("cookie12"), center.x, center.y, r)
+                    drawPath(path, accent)
+                }
+                glass -> {
+                    drawCircle(accent.copy(alpha = 0.55f), r)
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(r * 0.7f, r * 0.55f), radius = r * 0.9f), r,
+                    )
+                    drawCircle(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.8f), Color.White.copy(alpha = 0.12f))), r,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                    )
+                }
+                else -> drawCircle(accent, r * 0.92f)
+            }
+        }
+        Icon(Icons.Filled.PowerSettingsNew, null, tint = if (glass) Color.White else onAccent, modifier = Modifier.size(30.dp))
     }
 }

@@ -90,10 +90,10 @@
     <string name="font_preview_sample">Preview: nexus.net VPN secure connection</string>
     <string name="error_only_nexus_sub">Only NEXUS.net subscriptions (chad.nexusnet.click) are supported</string>
     <string name="links_title">Links</string>
-    <string name="link_bot">BOT</string>
-    <string name="link_site">WEBSITE</string>
-    <string name="link_support">SUPPORT</string>
-    <string name="link_channel">NEWS CHANNEL</string>
+    <string name="link_bot">Bot</string>
+    <string name="link_site">Website</string>
+    <string name="link_support">Support</string>
+    <string name="link_channel">News channel</string>
 
     <!-- In-app updates -->
     <string name="update_dialog_title">Update Available</string>
@@ -142,9 +142,6 @@
     <string name="logout_confirm_msg_suffix">?</string>
     <string name="logout_confirm_btn_confirm">Confirm</string>
     <string name="logout_confirm_btn_cancel">Cancel</string>
-    <string name="appearance_sounds_title">App Sounds</string>
-    <string name="appearance_sounds_toggle">Sound Effects</string>
-    <string name="appearance_sounds_subtitle">Play sound on connect and disconnect</string>
     <string name="traffic_stats_title">Traffic Statistics</string>
     <string name="traffic_stats_today">Today</string>
     <string name="traffic_stats_week">This week</string>
@@ -183,8 +180,8 @@
 
     <!-- Auto connect on boot -->
     <string name="settings_connection_title">Connection</string>
-    <string name="settings_auto_connect_boot">Auto-connect on boot</string>
-    <string name="settings_auto_connect_boot_desc">Automatically start VPN when your device turns on</string>
+    <string name="settings_auto_connect_boot">Connect on launch</string>
+    <string name="settings_auto_connect_boot_desc">Turn the VPN on as soon as the app opens</string>
 
     <!-- Subscription Renewal & Expiry -->
     <string name="sub_renew_btn">Renew subscription</string>
@@ -216,8 +213,8 @@
     <!-- Appearance / Customization -->
     <string name="settings_appearance_title">Appearance</string>
     <string name="settings_appearance_desc">Color scheme and app icon</string>
-    <string name="appearance_theme_title">COLOR SCHEME</string>
-    <string name="appearance_icon_title">APP ICON</string>
+    <string name="appearance_theme_title">Color scheme</string>
+    <string name="appearance_icon_title">App icon</string>
     <string name="appearance_icon_applied">App icon updated</string>
     <string name="trial_already_used">The free trial has already been used on this device. Please purchase a subscription.</string>
     <string name="trial_activated_success">24-hour free trial (15 GB) successfully activated!</string>
@@ -247,7 +244,7 @@
     <string name="settings_devices_max">%1$d max</string>
     <string name="settings_section_conn">Connection Settings</string>
     <string name="settings_conn_params">Connection Parameters</string>
-    <string name="settings_section_appearance">Language, Appearance &amp; Haptics</string>
+    <string name="settings_section_appearance">Appearance &amp; Haptics</string>
     <string name="settings_haptics_label">Haptic Feedback</string>
     <string name="settings_section_links">Links</string>
     <string name="settings_section_about">About</string>
@@ -264,15 +261,15 @@
     <string name="sub_unlimited">Unlimited</string>
     <string name="kill_switch_desc_short">Block traffic when VPN drops</string>
     <string name="settings_adblock">Ad Blocking (AdGuard DNS)</string>
-    <string name="settings_adblock_desc">Block ads, trackers and phishing domains via DNS</string>
+    <string name="settings_adblock_desc">Cuts banners and trackers via DNS</string>
     <string name="session_duration">Session duration</string>
     <string name="session_traffic">Session traffic</string>
     <string name="font_russo_one">Russo One (Brand)</string>
     <string name="font_system">System default</string>
-    <string name="appearance_font_title">APP FONT</string>
+    <string name="appearance_font_title">App font</string>
     <string name="wifi_category">Wi-Fi (Home Network)</string>
     <string name="wl_bypass_category">WL Bypass (Mobile Network)</string>
-    <string name="appearance_style_title">DESIGN STYLE</string>
+    <string name="appearance_style_title">Design style</string>
     <string name="style_fluent">Fluent</string>
     <string name="style_fluent_sub">Classic NEXUS: deep acrylic cards</string>
     <string name="style_material3">Material You</string>
@@ -308,7 +305,7 @@
     <string name="settings_export_failed">Could not save the file</string>
     <string name="settings_import_done">Settings imported</string>
     <string name="settings_import_failed">This is not a NEXUS.net settings file</string>
-    <string name="settings_transfer_hint">Theme, connection options, split tunnelling and launch options in one file — for moving to another phone.</string>
+    <string name="settings_transfer_hint">Move all settings to another phone in one file</string>
     <string name="kill_switch_blocking">Kill switch: internet blocked until you reconnect</string>
     <string name="kill_switch_system_link">Strongest protection: turn on “Always-on VPN” and “Block connections without VPN” in Android settings →</string>
     <string name="device_unlinked">This device was unlinked from your account</string>
@@ -339,7 +336,7 @@
     <string name="close">Close</string>
     <string name="retry">Retry</string>
     <string name="settings_ru_apps">Russian apps without VPN</string>
-    <string name="settings_ru_apps_desc">Banks, Gosuslugi, Yandex, VK, marketplaces and carriers work directly — no need to turn the VPN off. Found on this phone: %1$d</string>
+    <string name="settings_ru_apps_desc">Banks, Gosuslugi, VK and marketplaces go direct. Found: %1$d</string>
     <string name="settings_auto_network">Auto-select follows the network</string>
     <string name="settings_auto_network_desc">Wi-Fi servers at home, whitelist-bypass servers on mobile data. Switches by itself when the network changes.</string>
     <string name="update_emergency_title">Emergency update</string>
@@ -357,4 +354,66 @@
     <string name="update_notif_title">Update %1$s is out</string>
     <string name="update_notif_text_patch">Patch %1$s MB — updates in seconds</string>
     <string name="update_notif_text">Size %1$s MB</string>
+    <string name="servers_cat_all">All</string>
+    <string name="servers_cat_ai">AI</string>
+    <string name="servers_cat_games">Games</string>
+    <string name="servers_cat_empty">No servers in this category yet</string>
+    <string name="sandbox_hint">Tap a highlighted part of the preview, or its background, to customise it</string>
+    <string name="sandbox_spot_style">Style</string>
+    <string name="sandbox_spot_button">Button</string>
+    <string name="sandbox_spot_nav">Navbar</string>
+    <string name="sandbox_nav_regular">Regular</string>
+    <string name="sandbox_nav_regular_sub">Icons and labels</string>
+    <string name="sandbox_nav_compact">Compact</string>
+    <string name="sandbox_nav_compact_sub">Icons only, the label pops up on tap</string>
+    <string name="sandbox_shape_title">Button shape</string>
+    <string name="sandbox_shape_fluent">Fluent keeps the classic round button</string>
+    <string name="sandbox_shape_drop">Liquid drop</string>
+    <string name="sandbox_effect_title">Press effect</string>
+    <string name="sandbox_effect_m3">A burst of Material shapes in theme colours</string>
+    <string name="sandbox_effect_glass">A glass shock wave across the screen</string>
+    <string name="sandbox_effect_fluent">A soft ring wave</string>
+    <string name="custom_particle_color">Particle colour</string>
+    <string name="sandbox_spot_bg">Background</string>
+    <string name="sandbox_bg_shapes">Shapes in the background</string>
+    <string name="sandbox_bg_sub">Material shapes slowly drift and change form behind the screens</string>
+    <string name="sandbox_bg_count">How many: %1$d</string>
+    <string name="onb_how">How do you sign in?</string>
+    <string name="onb_tg">Sign in with\nTelegram</string>
+    <string name="onb_site">Sign in on\nthe website</string>
+    <string name="onb_site_title">Website sign-in</string>
+    <string name="onb_site_sub">Your nexusnet.click account</string>
+    <string name="onb_login">Username</string>
+    <string name="onb_pass">Password</string>
+    <string name="onb_forgot">Forgot password?</string>
+    <string name="onb_submit">Sign in</string>
+    <string name="onb_no_acc">No account?</string>
+    <string name="onb_create">Create one on the site</string>
+    <string name="onb_err_login">Enter your username</string>
+    <string name="onb_err_pass">Enter your password</string>
+    <string name="onb_continue">Continue</string>
+    <string name="onb_back">Back</string>
+    <string name="onb_show_pass">Show password</string>
+    <string name="acct_logout_short">Sign out</string>
+    <string name="acct_refresh_short">Refresh</string>
+    <string name="update_latest_short">Latest version</string>
+    <string name="update_check_short">Check</string>
+    <string name="memes_title">Memes</string>
+    <string name="memes_subtitle">Casino, cat-rabbits, lags</string>
+    <string name="sandbox_bloom">Bloom</string>
+    <string name="sandbox_bloom_sub">Soft ribbons of the accent colour behind the screens</string>
+    <string name="sandbox_bloom_level">Brightness: %1$d</string>
+    <string name="settings_ru_short">RU direct</string>
+    <string name="widget_toggle">Connect or disconnect</string>
+    <string name="widget_connect">Connect</string>
+    <string name="widget_disconnect">Disconnect</string>
+    <string name="widget_next_server">Next server</string>
+    <string name="widget_main_label">NEXUS</string>
+    <string name="widget_small_label">NEXUS button</string>
+    <string name="widget_strip_label">NEXUS strip</string>
+    <string name="widget_panel_label">NEXUS panel</string>
+    <string name="widget_small_description">One tap to turn the VPN on or off</string>
+    <string name="widget_strip_description">Server, session time and a quick server switch</string>
+    <string name="widget_panel_description">Status, session time, connect, next server and auto-select</string>
+    <string name="widget_no_servers">No servers yet: open the app</string>
 </resources>

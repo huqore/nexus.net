@@ -10,13 +10,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import net.nexus.app.MainViewModel
 import net.nexus.app.data.AppTheme
 import net.nexus.app.data.DesignStyle
 
 /** Full-screen harnesses (debug only): real screens with a real ViewModel under Robolectric. */
 @Composable
-private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppTheme.BASE, sub: SettingsSubscreen = SettingsSubscreen.MAIN, accent: Int = 0xFF8B5CF6.toInt(), bg: Int = 0xFF0A0812.toInt(), amoled: Boolean = false, light: Boolean = false, particles: net.nexus.app.data.CustomParticles? = null, glassLight: Pair<Float, Float>? = null, connected: Boolean = false) {
+private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppTheme.BASE, sub: SettingsSubscreen = SettingsSubscreen.MAIN, accent: Int = 0xFF8B5CF6.toInt(), bg: Int = 0xFF0A0812.toInt(), amoled: Boolean = false, light: Boolean = false, particles: net.nexus.app.data.CustomParticles? = null, glassLight: Pair<Float, Float>? = null, connected: Boolean = false, compact: Boolean = false, shape: String? = null) {
     val app = LocalContext.current.applicationContext as Application
     val vm = remember {
         // Seed demo servers so the Servers screen is reviewable (WL vs Wi-Fi split included).
@@ -26,18 +30,18 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
         net.nexus.app.data.Store(app).saveProviders(
             listOf(
                 net.nexus.app.data.Provider(
-                    id = "demo", name = "NEXUS", url = "https://example.invalid/sub",
+                    id = "demo", name = "Demo", url = null,
                     servers = listOf(
                         // Real NEXUS lineup, in the order the app shows it.
                         s("🇩🇪 Германия Wi-Fi", 38), s("🇫🇮 Финляндия Wi-Fi", 45), s("🇳🇱 Нидерланды Wi-Fi", 52),
-                        s("🇸🇪 Швеция Wi-Fi", 61), s("🇵🇱 Польша Wi-Fi", 118),
+                        s("🇸🇪 Швеция Wi-Fi", 61), s("Эстония", 89), s("Албания", 140),
                         s("LTE #1 | WL bypass", 64), s("LTE #2 | WL bypass", 71),
                     ),
                     total = 200L * 1024 * 1024 * 1024, download = 37L * 1024 * 1024 * 1024,
                 )
             )
         )
-        MainViewModel(app).also { m -> particles?.let { m.setCustomTheme(accent, bg, it) } }
+        MainViewModel(app).also { m -> particles?.let { m.setCustomTheme(accent, bg, it) }; shape?.let { m.setM3ButtonShape(it) } }
     }
     glassLight?.let { (lx, ly) -> GlassLight.x = lx; GlassLight.y = ly }
     // VpnState is process-global: set it explicitly for every harness so renders do not leak into each other.
@@ -50,7 +54,7 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
                 Tab.SERVERS -> ServersScreen(vm)
                 Tab.SETTINGS -> SettingsScreen(vm, initialSubscreen = sub)
             }
-            FloatingNavBar(selected = tab, onSelect = {}, modifier = Modifier.align(Alignment.BottomCenter))
+            FloatingNavBar(selected = tab, onSelect = {}, modifier = Modifier.align(Alignment.BottomCenter), compact = compact)
         }
     }
 }
@@ -80,7 +84,7 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
 @Preview(name = "S Servers G Custom", widthDp = 400, heightDp = 860) @Composable fun S_Servers_G_Custom() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, AppTheme.CUSTOM, accent = 0xFFF97316.toInt(), bg = 0xFF120A06.toInt())
 @Preview(name = "S Settings F CustomLight", widthDp = 400, heightDp = 1200) @Composable fun S_Settings_F_CustomLight() = ScreenHarness(DesignStyle.FLUENT, Tab.SETTINGS, AppTheme.CUSTOM, accent = 0xFF0EA5E9.toInt(), bg = 0xFFF7FAFC.toInt())
 @Preview(name = "Custom Editor", widthDp = 400, heightDp = 900) @Composable fun P_CustomEditor() = NexusTheme(fontScale = 1f) {
-    CustomThemeEditor(initialAccent = 0xFFF97316.toInt(), initialBg = 0xFF120A06.toInt(), onDismiss = {}, onApply = { _, _, _ -> })
+    CustomThemeEditor(initialAccent = 0xFFF97316.toInt(), initialBg = 0xFF120A06.toInt(), onDismiss = {}, initialParticles = net.nexus.app.data.CustomParticles.SNOW, initialParticleColor = 1, onApply = { _, _, _, _ -> })
 }
 @Preview(name = "L Connect F", widthDp = 400, heightDp = 860) @Composable fun L_Connect_F() = ScreenHarness(DesignStyle.FLUENT, Tab.CONNECT, light = true)
 @Preview(name = "L Settings F", widthDp = 400, heightDp = 1100) @Composable fun L_Settings_F() = ScreenHarness(DesignStyle.FLUENT, Tab.SETTINGS, light = true)
@@ -129,3 +133,34 @@ private fun Modifier.androidxBg(): Modifier = this.then(androidx.compose.ui.Modi
 @Preview(name = "R Servers G", widthDp = 400, heightDp = 860, locale = "ru") @Composable fun R_Servers_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, AppTheme.WINTER)
 @Preview(name = "R Appear M", widthDp = 400, heightDp = 860, locale = "ru") @Composable fun R_Appear_M() = ScreenHarness(DesignStyle.MATERIAL3, Tab.SETTINGS, sub = SettingsSubscreen.APPEARANCE)
 @Preview(name = "R Conn M", widthDp = 400, heightDp = 860, locale = "ru") @Composable fun R_Conn_M() = ScreenHarness(DesignStyle.MATERIAL3, Tab.SETTINGS, sub = SettingsSubscreen.CONNECTION)
+
+@Preview(name = "V5 Connect M Clover", widthDp = 400, heightDp = 860) @Composable fun V5_Connect_M_Clover() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, compact = true, shape = "clover4")
+@Preview(name = "V5 Servers G Compact", widthDp = 400, heightDp = 860) @Composable fun V5_Servers_G_Compact() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, compact = true)
+
+@Composable
+private fun SandboxHarness(style: DesignStyle, open: Int) {
+    val app = LocalContext.current.applicationContext as Application
+    val vm = remember { MainViewModel(app).also { it.setDesignStyle(style) } }
+    NexusTheme(fontScale = 1f, appTheme = AppTheme.BASE, designStyle = style) {
+        Box(Modifier.fillMaxSize().background(NX.bg).padding(16.dp)) {
+            val settings by vm.settings.collectAsState()
+            AppearanceSandbox(settings, vm, initialOpen = open)
+        }
+    }
+}
+@Preview(name = "V5 Sandbox Style", widthDp = 400, heightDp = 760) @Composable fun V5_Sandbox_Style() = SandboxHarness(DesignStyle.MATERIAL3, 0)
+@Preview(name = "V5 Sandbox Button", widthDp = 400, heightDp = 900) @Composable fun V5_Sandbox_Button() = SandboxHarness(DesignStyle.MATERIAL3, 1)
+@Preview(name = "V5 Sandbox Nav", widthDp = 400, heightDp = 760) @Composable fun V5_Sandbox_Nav() = SandboxHarness(DesignStyle.LIQUID_GLASS, 2)
+@Preview(name = "V5 Sandbox Drops", widthDp = 400, heightDp = 900) @Composable fun V5_Sandbox_Drops() = SandboxHarness(DesignStyle.LIQUID_GLASS, 1)
+@Preview(name = "V5 Connect M Amoled", widthDp = 400, heightDp = 860) @Composable fun V5_Connect_M_Amoled() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, amoled = true)
+@Preview(name = "V5 Connect M Black", widthDp = 400, heightDp = 860) @Composable fun V5_Connect_M_Black() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.CUSTOM, accent = 0xFF000000.toInt(), bg = 0xFF0E0E0E.toInt())
+
+@Composable
+private fun OnbHarness(step: Int) {
+    val app = LocalContext.current.applicationContext as Application
+    val vm = remember { MainViewModel(app) }
+    NexusTheme(fontScale = 1f, appTheme = AppTheme.BASE, designStyle = DesignStyle.MATERIAL3) { OnboardingScreen(vm, initialStep = step) }
+}
+@Preview(name = "V5 Onb Lang", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Lang() = OnbHarness(0)
+@Preview(name = "V5 Onb Choice", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Choice() = OnbHarness(1)
+@Preview(name = "V5 Onb Site", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Site() = OnbHarness(2)

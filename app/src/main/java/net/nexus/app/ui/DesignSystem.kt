@@ -21,9 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -82,8 +85,94 @@ private fun hueOf(c: Color): Float {
     return out[0]
 }
 
-fun md3TonesFor(p: NexusColorPalette): Md3Tones {
-    val h = hueOf(p.accent)
+/**
+ * [vivid]: the user's own accent (custom theme). M3's tonal recipe flattens every accent to a
+ * pastel (primary s≈0.32), so a picked saturated blue came out washed out. Vivid keeps the accent's
+ * real saturation on primary/containers; surfaces stay calm.
+ */
+fun md3TonesFor(p: NexusColorPalette, vivid: Boolean = false): Md3Tones {
+    // White, black and grey accents have no hue (HSV reports 0 = red): build neutral grey tones,
+    // otherwise "white screen" / a white custom accent came out red.
+    val hsvA = FloatArray(3).also { android.graphics.Color.colorToHSV(p.accent.toArgb(), it) }
+    if (hsvA[1] < 0.12f) {
+        val n = md3TonesForHue(p, hueOf(p.accent)).neutral()
+        if (hsvA[2] > 0.45f) return n
+        // Black accent: a graphite theme (black on a dark screen would be invisible, white would
+        // not be "black"): dark grey button with white ink, light mode gets a true black button.
+        fun grey(v: Float) = coolGrey(v, if (v > 0.85f) 0.012f else 0.035f)
+        return if (n.isLight) n.copy(
+            primary = grey(0.08f), onPrimary = Color.White, primaryContainer = grey(0.86f), onPrimaryContainer = grey(0.06f),
+            secondaryContainer = grey(0.88f), onSecondaryContainer = grey(0.08f), tertiary = grey(0.3f),
+        ) else n.copy(
+            // black screen: black surfaces whether AMOLED is on or not (grey surfaces read as "grey
+            // screen"), silver accents so text and switches stay readable on black
+            surface = grey(0.015f), surfaceContainerLowest = Color.Black, surfaceContainerLow = grey(0.05f),
+            surfaceContainer = grey(0.075f), surfaceContainerHigh = grey(0.11f), surfaceContainerHighest = grey(0.15f),
+            primary = grey(0.66f), onPrimary = Color.Black, primaryContainer = grey(0.17f), onPrimaryContainer = Color.White,
+            secondaryContainer = grey(0.14f), onSecondaryContainer = grey(0.95f), tertiary = grey(0.55f),
+            outline = grey(0.38f), outlineVariant = grey(0.18f),
+        )
+    }
+    val t = md3TonesForHue(p, hueOf(p.accent))
+    if (vivid && hsvA[1] >= 0.3f) return t.vivid(hsvA[0], hsvA[1], hsvA[2])
+    // Saturated pure red (hue ~0): the pastel M3 primary (s 0.32) reads as pink; keep it red.
+    val h = hsvA[0]
+    if (hsvA[1] > 0.7f && (h >= 356f || h <= 8f)) return if (t.isLight) t.copy(
+        primary = hsv(h, 0.85f, 0.78f), onPrimary = Color.White,
+    ) else t.copy(
+        primary = hsv(h, 0.72f, 0.98f), onPrimary = Color.White,
+        primaryContainer = hsv(h, 0.85f, 0.52f), secondaryContainer = hsv(h, 0.6f, 0.34f),
+    )
+    return t
+}
+
+private fun Md3Tones.vivid(h: Float, s: Float, v: Float): Md3Tones {
+    fun ink(on: Color) = if (on.luminance() > 0.42f) hsv(h, 0.85f, 0.16f) else Color.White
+    return if (isLight) {
+        // light: the accent itself, darkened only as far as white text needs
+        val primary = hsv(h, s, v.coerceAtMost(0.74f))
+        copy(
+            primary = primary, onPrimary = ink(primary),
+            primaryContainer = hsv(h, (s * 0.32f).coerceIn(0.14f, 0.3f), 0.99f), onPrimaryContainer = hsv(h, 0.9f, 0.24f),
+            secondaryContainer = hsv(h, (s * 0.2f).coerceIn(0.08f, 0.2f), 0.95f), onSecondaryContainer = hsv(h, 0.7f, 0.22f),
+            tertiary = hsv(h + 50f, s * 0.8f, 0.55f),
+        )
+    } else {
+        // dark: the accent at full saturation, lifted just enough to glow on a dark surface
+        val primary = hsv(h, s * 0.94f, v.coerceAtLeast(0.86f))
+        copy(
+            primary = primary, onPrimary = ink(primary),
+            primaryContainer = hsv(h, (s * 0.92f).coerceAtMost(0.9f), 0.44f), onPrimaryContainer = hsv(h, 0.12f, 1f),
+            secondaryContainer = hsv(h, (s * 0.6f).coerceAtMost(0.6f), 0.30f), onSecondaryContainer = hsv(h, 0.1f, 0.96f),
+            tertiary = hsv(h + 50f, s * 0.6f, 0.94f),
+            outline = hsv(h, 0.22f, 0.58f),
+        )
+    }
+}
+
+/**
+ * Neutral greys get a faint cool cast (hue 225, like the Fluent white/black palettes 0D0E12 etc.):
+ * mathematically pure grey reads warm, almost yellow, on OLED next to the tinted themes.
+ */
+private const val COOL_HUE = 225f
+private fun coolGrey(v: Float, s: Float = 0.035f): Color = Color(android.graphics.Color.HSVToColor(floatArrayOf(COOL_HUE, s, v)))
+
+private fun Md3Tones.neutral(): Md3Tones {
+    fun g(c: Color): Color {
+        val o = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), o)
+        // dark greys carry the tint, near-white ones only a trace (white must stay white)
+        return coolGrey(o[2], if (o[2] > 0.85f) 0.012f else 0.035f).copy(alpha = c.alpha)
+    }
+    return copy(
+        surface = g(surface), surfaceContainerLowest = g(surfaceContainerLowest), surfaceContainerLow = g(surfaceContainerLow),
+        surfaceContainer = g(surfaceContainer), surfaceContainerHigh = g(surfaceContainerHigh), surfaceContainerHighest = g(surfaceContainerHighest),
+        primary = g(primary), onPrimary = g(onPrimary), primaryContainer = g(primaryContainer), onPrimaryContainer = g(onPrimaryContainer),
+        secondaryContainer = g(secondaryContainer), onSecondaryContainer = g(onSecondaryContainer), tertiary = g(tertiary),
+        outline = g(outline), outlineVariant = g(outlineVariant), onSurface = g(onSurface), onSurfaceVariant = g(onSurfaceVariant),
+    )
+}
+
+private fun md3TonesForHue(p: NexusColorPalette, h: Float): Md3Tones {
     val light = p.bg.luminance() > 0.5f
     val amoled = !light && p.bg.luminance() < 0.0005f
     if (amoled) return Md3Tones(
@@ -106,14 +195,16 @@ fun md3TonesFor(p: NexusColorPalette): Md3Tones {
         onSurface = hsv(h, 0.05f, 0.92f),
         onSurfaceVariant = hsv(h, 0.08f, 0.80f),
     )
+    // Plain dark (AMOLED off): a visibly grey M3 dark scheme, so the AMOLED toggle reads as a
+    // real change (it was 5% value before — almost black, the toggle looked dead).
     return if (!light) Md3Tones(
         isLight = false,
-        surface = hsv(h, 0.32f, 0.05f),
-        surfaceContainerLowest = hsv(h, 0.30f, 0.045f),
-        surfaceContainerLow = hsv(h, 0.30f, 0.10f),
-        surfaceContainer = hsv(h, 0.30f, 0.145f),
-        surfaceContainerHigh = hsv(h, 0.30f, 0.195f),
-        surfaceContainerHighest = hsv(h, 0.28f, 0.245f),
+        surface = hsv(h, 0.14f, 0.105f),
+        surfaceContainerLowest = hsv(h, 0.14f, 0.08f),
+        surfaceContainerLow = hsv(h, 0.14f, 0.125f),
+        surfaceContainer = hsv(h, 0.14f, 0.15f),
+        surfaceContainerHigh = hsv(h, 0.13f, 0.19f),
+        surfaceContainerHighest = hsv(h, 0.12f, 0.235f),
         primary = hsv(h, 0.32f, 0.99f),
         onPrimary = hsv(h, 0.75f, 0.30f),
         primaryContainer = hsv(h, 0.70f, 0.50f),
@@ -279,7 +370,8 @@ fun Modifier.glassBlur(): Modifier {
  * fine grain under the content, and a directional specular rim.
  */
 fun Modifier.nxBorder(shape: Shape, width: Dp = 1.dp, color: Color = NX.cardBorder): Modifier = when (NX.style) {
-    DesignStyle.FLUENT -> this.border(width, color, shape)
+    // meme slop design: the obligatory violet-pink-blue gradient outline on every card
+    DesignStyle.FLUENT -> if (Memes.slop) this.border(width.coerceAtLeast(1.5.dp), SlopBrush, shape) else this.border(width, color, shape)
     // Material You: same geometry as Fluent; 1dp outlineVariant contour on tonal containers.
     DesignStyle.MATERIAL3 -> this.border(width, NX.md3.outlineVariant, shape)
     // Liquid Glass: real refracting glass on Android 13+ (LiquidGlassEngine.kt); older Android
@@ -308,7 +400,8 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
             // so this never wakes the CPU when nobody can see it.
             val now = androidx.compose.runtime.withFrameNanos { it }
             val sec = (now - start) / 1_000_000_000.0
-            t = (((sec % 40.0) / 40.0) * 2 * Math.PI).toFloat()
+            // seconds, not a 40 s loop: the light below wanders without ever repeating
+            t = (sec % 100000.0).toFloat()
             kotlinx.coroutines.delay(66)
         }
     }
@@ -326,8 +419,14 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
     Canvas(Modifier.fillMaxSize()) {
         drawRect(if (light) p.bg else if (p.bg.luminance() < 0.0005f) Color.Black else hsv(h, 0.40f, 0.035f))
         blobs.forEachIndexed { i, (color, base, rr) ->
-            val cx = (base.x + 0.08f * sin(t + i * 2.1f)) * size.width
-            val cy = (base.y + 0.06f * cos(t * 0.8f + i * 1.3f)) * size.height
+            // Each light drifts across the whole screen — top, bottom, left, right — on a sum of
+            // slow sines with unrelated periods, so its path looks random and never loops visibly.
+            val p1 = 0.031f + i * 0.007f; val p2 = 0.047f - i * 0.005f; val p3 = 0.019f + i * 0.011f
+            val wx = 0.5f + 0.30f * sin(t * p1 + i * 2.1f) + 0.14f * sin(t * p2 * 1.7f + i * 0.7f) + 0.06f * cos(t * p3 * 2.3f)
+            val wy = 0.5f + 0.32f * cos(t * p2 + i * 1.3f) + 0.12f * sin(t * p3 * 1.9f + i * 2.9f) + 0.06f * sin(t * p1 * 2.7f)
+            // stay near the blob's home a little so the screen never goes fully dark on one side
+            val cx = (base.x * 0.25f + wx * 0.75f) * size.width
+            val cy = (base.y * 0.25f + wy * 0.75f) * size.height
             val radius = rr * size.maxDimension * 0.62f
             drawCircle(
                 brush = Brush.radialGradient(
@@ -344,7 +443,7 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
         }
     }
     // Inside the recorded backdrop, so the glass refracts the stars as well
-    if (stars && !light) StarField()
+    if (stars && !light) StarField(level = StarPrefs.level, shooting = StarPrefs.shooting)
     }
 }
 
@@ -358,7 +457,7 @@ fun nxCardShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShap
     androidx.compose.foundation.shape.RoundedCornerShape(
         when (NX.style) {
             DesignStyle.MATERIAL3 -> fluent
-            DesignStyle.LIQUID_GLASS -> fluent + 4.dp
+            DesignStyle.LIQUID_GLASS -> fluent + 14.dp // bubbles, not Fluent cards
             DesignStyle.FLUENT -> fluent
         }
     )
@@ -416,14 +515,27 @@ fun nxListGap(fluent: Dp): Dp = if (NX.style == DesignStyle.MATERIAL3) 2.dp else
  * 16-20dp outer ones); a selected item morphs to 16dp all round on primaryContainer.
  */
 @Composable
-fun Modifier.m3Segment(selected: Boolean = false): Modifier {
+fun Modifier.m3Segment(
+    selected: Boolean = false,
+    interaction: androidx.compose.foundation.interaction.InteractionSource? = null,
+): Modifier {
+    // Pressed (M3 Expressive): the segment's corners round out and it lifts one tone, springing back on release
+    val pressed = interaction?.let {
+        val p by it.collectIsPressedAsState()
+        p
+    } ?: false
     val radius by androidx.compose.animation.core.animateDpAsState(
-        if (selected) 16.dp else 4.dp,
-        androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 400f),
+        when { pressed -> 22.dp; selected -> 16.dp; else -> 4.dp },
+        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = if (pressed) 900f else 400f),
         label = "segmentMorph",
     )
     val bg by androidx.compose.animation.animateColorAsState(
-        if (selected) NX.md3.primaryContainer else NX.md3.surfaceContainerHigh, label = "segmentBg",
+        when {
+            selected -> NX.md3.primaryContainer
+            pressed -> NX.md3.surfaceContainerHighest
+            else -> NX.md3.surfaceContainerHigh
+        },
+        androidx.compose.animation.core.tween(if (pressed) 60 else 220), label = "segmentBg",
     )
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
     return this.clip(shape).background(bg, shape)
@@ -432,3 +544,26 @@ fun Modifier.m3Segment(selected: Boolean = false): Modifier {
 /** Button shape: M3 Expressive buttons are fully rounded pills; other styles keep their radius. */
 fun nxButtonShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShape =
     androidx.compose.foundation.shape.RoundedCornerShape(fluent)
+
+/**
+ * Soft fade of scrolling content where it slides under a pinned header. [amount] 0..1 (animate it
+ * from "can scroll back"), so at rest nothing is faded.
+ */
+fun Modifier.topFade(amount: Float, height: Dp = 34.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (amount > 0f) {
+            val h = height.toPx() * amount
+            drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
+                size = androidx.compose.ui.geometry.Size(size.width, h),
+                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+            )
+        }
+    }
+
+/** Press feedback: the Material ripple (state layer) in Material 3, none in the other styles (they squish / glow). */
+@Composable
+fun nxIndication(): androidx.compose.foundation.Indication? =
+    if (NX.style == DesignStyle.MATERIAL3) androidx.compose.material3.ripple() else null

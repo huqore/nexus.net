@@ -1,5 +1,6 @@
 package net.nexus.app
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.Intent
@@ -32,13 +33,19 @@ import net.nexus.app.vpn.VpnStatus
 
 class MainActivity : AppCompatActivity() {
     private val vm: MainViewModel by viewModels()
+    /** Bumped by a widget's power button when the VPN permission is still missing. */
+    private var widgetConnect by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleDeepLink(intent)
+        Memes.init(this)
+        net.nexus.app.ui.Perf.init(this)
         enableEdgeToEdge()
         setContent {
-            val settings by vm.settings.collectAsState()
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            StarPrefs.level = settings.starLevel
+            StarPrefs.shooting = settings.shootingLevel
             NexusTheme(
                 fontScale = settings.fontScale,
                 appTheme = settings.appTheme,
@@ -49,14 +56,18 @@ class MainActivity : AppCompatActivity() {
                 amoled = settings.amoledMode,
                 lightMode = settings.lightMode,
                 showStars = settings.showStars,
+                bgShapes = settings.bgShapes,
+                fluentBloom = settings.fluentBloom,
             ) {
                 val ctx = LocalContext.current
                 var tab by rememberSaveable { mutableStateOf(Tab.CONNECT) }
-                val status by VpnState.status.collectAsState()
-                val vpnError by VpnState.error.collectAsState()
-                val updateState by vm.updateState.collectAsState()
-                val tgAuthState by vm.telegramAuthState.collectAsState()
-                val tgUser by vm.telegramUser.collectAsState()
+                // bumped when the settings tab is tapped while already open: back to the settings root
+                var settingsHome by rememberSaveable { mutableStateOf(0) }
+                val status by VpnState.status.collectAsStateWithLifecycle()
+                val vpnError by VpnState.error.collectAsStateWithLifecycle()
+                val updateState by vm.updateState.collectAsStateWithLifecycle()
+                val tgAuthState by vm.telegramAuthState.collectAsStateWithLifecycle()
+                val tgUser by vm.telegramUser.collectAsStateWithLifecycle()
 
                 fun startVpn() {
                     val id = settings.selectedServerId ?: net.nexus.app.data.Store.AUTO_SERVER_ID
@@ -111,6 +122,24 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                // Widget power button without VPN permission: ask for it here and connect (once per tap).
+                var widgetConnectDone by rememberSaveable { mutableStateOf(0) }
+                LaunchedEffect(widgetConnect, tgUser != null) {
+                    if (widgetConnect > widgetConnectDone && tgUser != null) {
+                        widgetConnectDone = widgetConnect
+                        if (status == VpnStatus.DISCONNECTED || status == VpnStatus.ERROR) toggleVpn()
+                    }
+                }
+
+                // Auto-connect when the APP starts (5.0; it used to be on phone boot). Once per process,
+                // only signed in, only if the VPN permission is already granted (no dialog on launch).
+                val signedIn = tgUser != null
+                LaunchedEffect(signedIn) {
+                    if (!signedIn || AutoConnect.done) return@LaunchedEffect
+                    AutoConnect.done = true
+                    if (settings.autoConnectOnBoot && status == VpnStatus.DISCONNECTED && VpnService.prepare(ctx) == null) startVpn()
+                }
+
                 LaunchedEffect(status) {
                     when (status) {
                         VpnStatus.CONNECTED -> HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.SUCCESS)
@@ -132,7 +161,7 @@ class MainActivity : AppCompatActivity() {
 
                 Box(Modifier.fillMaxSize()) {
                     if (tgUser == null) {
-                        MandatoryTelegramAuthScreen(vm = vm)
+                        OnboardingScreen(vm = vm)
                     } else {
                         AnimatedContent(
                             targetState = tab,
@@ -171,16 +200,21 @@ class MainActivity : AppCompatActivity() {
 
                         ) { currentTab ->
                             when (currentTab) {
-                                Tab.CONNECT -> ConnectScreen(vm, onToggle = ::toggleVpn, onAddServers = { tab = Tab.SERVERS })
-                                Tab.SERVERS -> ServersScreen(vm)
-                                Tab.SETTINGS -> SettingsScreen(vm)
+                                Tab.CONNECT -> Crumbleable("home") { ConnectScreen(vm, onToggle = ::toggleVpn, onAddServers = { tab = Tab.SERVERS }) }
+                                Tab.SERVERS -> Crumbleable("servers") { ServersScreen(vm) }
+                                Tab.SETTINGS -> SettingsScreen(vm, homeSignal = settingsHome)
                             }
                         }
                         FloatingNavBar(
-                            selected = tab, onSelect = { tab = it },
+                            selected = tab, onSelect = { if (it == Tab.SETTINGS && tab == Tab.SETTINGS) settingsHome++; tab = it },
                             modifier = Modifier.align(Alignment.BottomCenter),
                             onSlideTick = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK) },
+                            compact = settings.navCompact,
                         )
+                    }
+                    if (tgUser != null) {
+                        CatRabbitsOverlay()
+                        LagsOverlay(onCloseApp = { finish() })
                     }
                     UpdateDialog(state = updateState, vm = vm, onConnect = ::toggleVpn)
                     TelegramAuthDialog(state = tgAuthState, vm = vm)
@@ -189,8 +223,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
+        StarTouch.feed(ev).let { false } || TouchLag.intercept(ev) { super.dispatchTouchEvent(it) } || super.dispatchTouchEvent(ev)
+
     override fun onResume() {
+        net.nexus.app.ui.MotionPrefs.refresh(this)
         super.onResume()
+        vm.reloadSelection() // a widget may have switched the server while the app was in the background
         vm.checkActiveTelegramAuthNow()
         vm.silentUpdateSubscriptions()
         vm.checkAndSyncOnResume()
@@ -203,6 +242,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleDeepLink(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_WIDGET_CONNECT, false) == true) {
+            intent.removeExtra(EXTRA_WIDGET_CONNECT)
+            widgetConnect++
+        }
         // Tap on the "update is out" notification: check now, the Available state opens the dialog
         if (intent?.getBooleanExtra(net.nexus.app.update.UpdateCheckJob.EXTRA_OPEN_UPDATE, false) == true) {
             intent.removeExtra(net.nexus.app.update.UpdateCheckJob.EXTRA_OPEN_UPDATE)
@@ -221,4 +264,11 @@ class MainActivity : AppCompatActivity() {
             // so a silent import would let a third party route the user's traffic through its server.
         }
     }
+
+    companion object {
+        const val EXTRA_WIDGET_CONNECT = "net.nexus.app.extra.WIDGET_CONNECT"
+    }
 }
+
+/** Process-wide: the launch auto-connect runs once, not again on activity recreation. */
+private object AutoConnect { var done = false }

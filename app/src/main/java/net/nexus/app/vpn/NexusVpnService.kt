@@ -35,7 +35,14 @@ import java.io.File
 class NexusVpnService : VpnService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var tun: ParcelFileDescriptor? = null
+    @Volatile private var tun: ParcelFileDescriptor? = null
+    /**
+     * Starts run one at a time. startVpn() blocks (DNS, native start), so cancelling its job did not
+     * stop it: two starts overlapped (a quick server switch, tile + app), the second native start found
+     * the tunnel busy ("hev-socks5-tunnel failed to start"), or the older start finished last and won.
+     */
+    private val startMutex = kotlinx.coroutines.sync.Mutex()
+    private val startGen = java.util.concurrent.atomic.AtomicInteger()
     private var vpnJob: kotlinx.coroutines.Job? = null
     private var watchdogJob: kotlinx.coroutines.Job? = null
     private var sessionWatchdogJob: kotlinx.coroutines.Job? = null
@@ -79,15 +86,46 @@ class NexusVpnService : VpnService() {
             else -> {
                 val serverId = intent?.getStringExtra(EXTRA_SERVER_ID)
                 showNotification(getString(R.string.notif_connecting))
+                val gen = startGen.incrementAndGet()
                 vpnJob?.cancel()
-                vpnJob = scope.launch { startVpn(serverId) }
+                vpnJob = scope.launch {
+                    startMutex.lock()
+                    try {
+                        if (gen == startGen.get()) startVpn(serverId, gen)
+                    } finally {
+                        startMutex.unlock()
+                    }
+                }
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun startVpn(serverId: String?) {
+    private fun stale(gen: Int) = gen != startGen.get()
+    @Volatile private var stoppedGen = -1
+
+    /**
+     * A start that lost the race to a newer start leaves the cleanup to it; one that lost to a stop
+     * (Disconnect pressed mid-connect) tears down what it brought up, or the tunnel would linger.
+     */
+    private fun abandon() {
+        if (stoppedGen != startGen.get()) return
+        stopBridge()
+        XrayCore.stopQuietly()
+        runCatching { tun?.close() }; tun = null
+    }
+
+    /** Stops the native bridge and waits until it has really let go of the TUN (it stops asynchronously). */
+    private fun stopBridge() {
         runCatching { TProxyService.TProxyStopService() }
+        var waited = 0
+        while (waited < 1_500 && runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) {
+            Thread.sleep(25); waited += 25
+        }
+    }
+
+    private fun startVpn(serverId: String?, gen: Int) {
+        stopBridge()
         XrayCore.stopQuietly()
         // The previous tunnel (a live one or the kill-switch block) stays up until the new one is
         // established, so reconnecting never leaves a gap where traffic goes around the VPN.
@@ -153,8 +191,19 @@ class NexusVpnService : VpnService() {
             // Core log lines can name visited sites: keep them out of release logcat
             XrayCore.start(config, 0) { line -> if (net.nexus.app.BuildConfig.DEBUG) android.util.Log.i("NexusVPN", "Xray: $line") }
 
-            // Bridge Android TUN to Xray SOCKS5 via high-performance lwIP native stack (same engine as INCY and Happ)
-            val started = TProxyService.TProxyStartService(yamlFile.absolutePath, pfd.fd)
+            if (stale(gen)) { abandon(); return } // a newer start or a stop came in
+
+            // Bridge Android TUN to Xray SOCKS5 via high-performance lwIP native stack (same engine as INCY and Happ).
+            // A bridge still shutting down makes the start fail: stop, wait, retry before giving up.
+            var started = false
+            for (attempt in 0 until 3) {
+                started = runCatching { TProxyService.TProxyStartService(yamlFile.absolutePath, pfd.fd) }.getOrDefault(false)
+                if (started || stale(gen)) break
+                android.util.Log.w("NexusVPN", "hev start failed (attempt ${attempt + 1}), retrying")
+                stopBridge()
+                Thread.sleep(150L * (attempt + 1))
+            }
+            if (stale(gen)) { abandon(); return }
             if (!started) {
                 error("hev-socks5-tunnel failed to start")
             }
@@ -176,6 +225,7 @@ class NexusVpnService : VpnService() {
                 startWatchdog(socksPort)
             }
         } catch (t: Throwable) {
+            if (stale(gen)) { abandon(); return }
             runCatching { TProxyService.TProxyStopService() }
             XrayCore.stopQuietly()
             // fail() keeps the tunnel as a block when the kill switch is on, closes it otherwise
@@ -422,6 +472,7 @@ class NexusVpnService : VpnService() {
     }
 
     fun stopVpn() {
+        stoppedGen = startGen.incrementAndGet() // a start still in flight must not bring the tunnel back
         stopNetworkWatch()
         sessionWatchdogJob?.cancel()
         sessionWatchdogJob = null
@@ -523,7 +574,7 @@ class NexusVpnService : VpnService() {
         )
 
         val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(avatarRes)
+            .setSmallIcon(net.nexus.app.R.drawable.ic_stat_vpn)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setOngoing(true)
@@ -629,7 +680,7 @@ class NexusVpnService : VpnService() {
         val title = getString(R.string.app_name)
 
         val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(avatarRes)
+            .setSmallIcon(net.nexus.app.R.drawable.ic_stat_vpn)
             .setContentTitle(title)
             .setContentText(speedText)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$cleanName\n$speedText"))

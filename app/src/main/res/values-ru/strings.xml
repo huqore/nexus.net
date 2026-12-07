@@ -89,10 +89,10 @@
     <string name="font_preview_sample">Пример: nexus.net VPN безопасное подключение</string>
     <string name="error_only_nexus_sub">Разрешены только подписки NEXUS.net (chad.nexusnet.click)</string>
     <string name="links_title">Ссылки</string>
-    <string name="link_bot">БОТ</string>
-    <string name="link_site">САЙТ</string>
-    <string name="link_support">ПОДДЕРЖКА</string>
-    <string name="link_channel">НОВОСТНОЙ КАНАЛ</string>
+    <string name="link_bot">Бот</string>
+    <string name="link_site">Сайт</string>
+    <string name="link_support">Поддержка</string>
+    <string name="link_channel">Новостной канал</string>
 
     <!-- In-app updates -->
     <string name="update_dialog_title">Доступно обновление</string>
@@ -141,9 +141,6 @@
     <string name="logout_confirm_msg_suffix">?</string>
     <string name="logout_confirm_btn_confirm">Подтвердить</string>
     <string name="logout_confirm_btn_cancel">Отменить выход</string>
-    <string name="appearance_sounds_title">Звуки приложения</string>
-    <string name="appearance_sounds_toggle">Звуковые эффекты</string>
-    <string name="appearance_sounds_subtitle">Звук при подключении и отключении VPN</string>
     <string name="traffic_stats_title">Статистика трафика</string>
     <string name="traffic_stats_today">За день</string>
     <string name="traffic_stats_week">За неделю</string>
@@ -182,8 +179,8 @@
 
     <!-- Auto connect on boot -->
     <string name="settings_connection_title">Подключение</string>
-    <string name="settings_auto_connect_boot">Автозапуск при старте</string>
-    <string name="settings_auto_connect_boot_desc">Запускать VPN автоматически при включении устройства</string>
+    <string name="settings_auto_connect_boot">Подключаться при запуске</string>
+    <string name="settings_auto_connect_boot_desc">Включать VPN сразу при открытии приложения</string>
 
     <!-- Subscription Renewal & Expiry -->
     <string name="sub_renew_btn">Продлить подписку</string>
@@ -215,8 +212,8 @@
     <!-- Appearance / Customization -->
     <string name="settings_appearance_title">Внешний вид</string>
     <string name="settings_appearance_desc">Цветовая схема и иконка приложения</string>
-    <string name="appearance_theme_title">ЦВЕТОВАЯ СХЕМА</string>
-    <string name="appearance_icon_title">ИКОНКА ПРИЛОЖЕНИЯ</string>
+    <string name="appearance_theme_title">Цветовая схема</string>
+    <string name="appearance_icon_title">Иконка приложения</string>
     <string name="appearance_icon_applied">Иконка приложения обновлена</string>
     <string name="trial_already_used">Пробный период на этом устройстве уже был использован ранее. Пожалуйста, оформите подписку.</string>
     <string name="trial_activated_success">Пробный период на 24 часа (15 ГБ) успешно активирован!</string>
@@ -246,7 +243,7 @@
     <string name="settings_devices_max">%1$d макс.</string>
     <string name="settings_section_conn">Настройки подключения</string>
     <string name="settings_conn_params">Параметры соединения</string>
-    <string name="settings_section_appearance">Язык, внешний вид и отклик</string>
+    <string name="settings_section_appearance">Внешний вид и отклик</string>
     <string name="settings_haptics_label">Вибрация</string>
     <string name="settings_section_links">Ссылки</string>
     <string name="settings_section_about">О приложении</string>
@@ -263,15 +260,15 @@
     <string name="sub_unlimited">Безлимит</string>
     <string name="kill_switch_desc_short">Блокировать трафик при обрыве VPN</string>
     <string name="settings_adblock">Блокировка рекламы (AdGuard DNS)</string>
-    <string name="settings_adblock_desc">Блокирует баннеры, трекеры и фишинг на уровне DNS</string>
+    <string name="settings_adblock_desc">Режет баннеры и трекеры через DNS</string>
     <string name="session_duration">Длительность сессии</string>
     <string name="session_traffic">Трафик сессии</string>
     <string name="font_russo_one">Russo One (Фирменный)</string>
     <string name="font_system">Системный шрифт</string>
-    <string name="appearance_font_title">ШРИФТ ПРИЛОЖЕНИЯ</string>
+    <string name="appearance_font_title">Шрифт приложения</string>
     <string name="wifi_category">WI-FI (домашняя сеть)</string>
     <string name="wl_bypass_category">WL Bypass (мобильная сеть)</string>
-    <string name="appearance_style_title">СТИЛЬ ОФОРМЛЕНИЯ</string>
+    <string name="appearance_style_title">Стиль оформления</string>
     <string name="style_fluent">Fluent</string>
     <string name="style_fluent_sub">Классический NEXUS: глубокие акриловые карточки</string>
     <string name="style_material3">Material You</string>
@@ -307,7 +304,7 @@
     <string name="settings_export_failed">Не удалось сохранить файл</string>
     <string name="settings_import_done">Настройки импортированы</string>
     <string name="settings_import_failed">Это не файл настроек NEXUS.net</string>
-    <string name="settings_transfer_hint">Тема, настройки подключения, раздельное туннелирование и параметры запуска в одном файле — чтобы перенести на другой телефон.</string>
+    <string name="settings_transfer_hint">Перенос всех настроек на другой телефон одним файлом</string>
     <string name="kill_switch_blocking">Kill switch: интернет заблокирован до переподключения</string>
     <string name="kill_switch_system_link">Максимальная защита: включите «Постоянная VPN» и «Блокировать соединения без VPN» в настройках Android →</string>
     <string name="device_unlinked">Устройство отвязано от аккаунта</string>
@@ -338,7 +335,7 @@
     <string name="close">Закрыть</string>
     <string name="retry">Повторить</string>
     <string name="settings_ru_apps">Российские приложения без VPN</string>
-    <string name="settings_ru_apps_desc">Банки, Госуслуги, Яндекс, VK, маркетплейсы и операторы работают напрямую — VPN выключать не нужно. Найдено на телефоне: %1$d</string>
+    <string name="settings_ru_apps_desc">Банки, Госуслуги, VK и маркетплейсы работают напрямую. Найдено: %1$d</string>
     <string name="settings_auto_network">Автовыбор по типу сети</string>
     <string name="settings_auto_network_desc">Дома на Wi-Fi — обычные серверы, на мобильном интернете — обход белых списков. Переключается само при смене сети.</string>
     <string name="update_emergency_title">Аварийное обновление</string>
@@ -356,4 +353,66 @@
     <string name="update_notif_title">Вышло обновление %1$s</string>
     <string name="update_notif_text_patch">Патч %1$s МБ — обновится за пару секунд</string>
     <string name="update_notif_text">Размер %1$s МБ</string>
+    <string name="servers_cat_all">Все</string>
+    <string name="servers_cat_ai">AI</string>
+    <string name="servers_cat_games">Игры</string>
+    <string name="servers_cat_empty">В этой категории пока нет серверов</string>
+    <string name="sandbox_hint">Нажми на выделенную часть превью или на его фон, чтобы настроить</string>
+    <string name="sandbox_spot_style">Стиль</string>
+    <string name="sandbox_spot_button">Кнопка</string>
+    <string name="sandbox_spot_nav">Навбар</string>
+    <string name="sandbox_nav_regular">Обычный</string>
+    <string name="sandbox_nav_regular_sub">Иконки и подписи</string>
+    <string name="sandbox_nav_compact">Компактный</string>
+    <string name="sandbox_nav_compact_sub">Только иконки, подпись всплывает при нажатии</string>
+    <string name="sandbox_shape_title">Форма кнопки</string>
+    <string name="sandbox_shape_fluent">Во Fluent кнопка всегда классическая круглая</string>
+    <string name="sandbox_shape_drop">Жидкая капля</string>
+    <string name="sandbox_effect_title">Эффект нажатия</string>
+    <string name="sandbox_effect_m3">Всплеск фигур Material в цветах темы</string>
+    <string name="sandbox_effect_glass">Стеклянная волна по всему экрану</string>
+    <string name="sandbox_effect_fluent">Мягкая кольцевая волна</string>
+    <string name="custom_particle_color">Цвет частиц</string>
+    <string name="sandbox_spot_bg">Фон</string>
+    <string name="sandbox_bg_shapes">Фигуры на фоне</string>
+    <string name="sandbox_bg_sub">Фигуры Material медленно плывут и меняют форму за экранами</string>
+    <string name="sandbox_bg_count">Сколько: %1$d</string>
+    <string name="onb_how">Как войдём?</string>
+    <string name="onb_tg">Войти через\nTelegram</string>
+    <string name="onb_site">Войти через\nсайт</string>
+    <string name="onb_site_title">Вход через сайт</string>
+    <string name="onb_site_sub">Аккаунт nexusnet.click</string>
+    <string name="onb_login">Логин</string>
+    <string name="onb_pass">Пароль</string>
+    <string name="onb_forgot">Забыли пароль?</string>
+    <string name="onb_submit">Войти</string>
+    <string name="onb_no_acc">Нет аккаунта?</string>
+    <string name="onb_create">Создать на сайте</string>
+    <string name="onb_err_login">Введите логин</string>
+    <string name="onb_err_pass">Введите пароль</string>
+    <string name="onb_continue">Продолжить</string>
+    <string name="onb_back">Назад</string>
+    <string name="onb_show_pass">Показать пароль</string>
+    <string name="acct_logout_short">Выйти</string>
+    <string name="acct_refresh_short">Обновить</string>
+    <string name="update_latest_short">Последняя версия</string>
+    <string name="update_check_short">Проверить</string>
+    <string name="memes_title">Мемасики</string>
+    <string name="memes_subtitle">Казино, котокролы, лаги</string>
+    <string name="sandbox_bloom">Свечение</string>
+    <string name="sandbox_bloom_sub">Мягкие ленты акцентного цвета за экранами</string>
+    <string name="sandbox_bloom_level">Яркость: %1$d</string>
+    <string name="settings_ru_short">РФ напрямую</string>
+    <string name="widget_toggle">Подключить или отключить</string>
+    <string name="widget_connect">Подключить</string>
+    <string name="widget_disconnect">Отключить</string>
+    <string name="widget_next_server">Следующий сервер</string>
+    <string name="widget_main_label">NEXUS</string>
+    <string name="widget_small_label">NEXUS: кнопка</string>
+    <string name="widget_strip_label">NEXUS: полоса</string>
+    <string name="widget_panel_label">NEXUS: панель</string>
+    <string name="widget_small_description">Включить или выключить VPN одним нажатием</string>
+    <string name="widget_strip_description">Сервер, время сессии и быстрая смена сервера</string>
+    <string name="widget_panel_description">Статус, время сессии, подключение, следующий сервер и автовыбор</string>
+    <string name="widget_no_servers">Серверов пока нет: откройте приложение</string>
 </resources>

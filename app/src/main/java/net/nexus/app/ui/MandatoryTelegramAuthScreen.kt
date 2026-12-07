@@ -1,5 +1,6 @@
 package net.nexus.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -167,7 +169,7 @@ fun MandatoryTelegramAuthScreen(vm: MainViewModel) {
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .heightIn(min = 54.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
@@ -191,7 +193,7 @@ fun MandatoryTelegramAuthScreen(vm: MainViewModel) {
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Language,
@@ -245,7 +247,6 @@ fun MandatoryTelegramAuthScreen(vm: MainViewModel) {
                     text = "NEXUS.net v${BuildConfig.VERSION_NAME}",
                     fontSize = 12.sp,
                     color = NX.muted,
-                    fontFamily = FontFamily.Monospace,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
@@ -268,8 +269,8 @@ fun WebsiteLoginDialog(
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    val isLoggingIn by vm.isWebLoggingIn.collectAsState()
-    val loginError by vm.webLoginError.collectAsState()
+    val isLoggingIn by vm.isWebLoggingIn.collectAsStateWithLifecycle()
+    val loginError by vm.webLoginError.collectAsStateWithLifecycle()
 
     Dialog(
         onDismissRequest = { if (!isLoggingIn) onDismiss() },
@@ -394,7 +395,7 @@ fun WebsiteLoginDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Text(stringResource(R.string.cancel), color = NX.muted2, fontSize = 15.sp)
                     }
@@ -415,7 +416,7 @@ fun WebsiteLoginDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1.3f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         if (isLoggingIn) {
                             CircularProgressIndicator(

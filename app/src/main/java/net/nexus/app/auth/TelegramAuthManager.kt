@@ -76,6 +76,16 @@ object TelegramAuthManager {
             .build()
     }
 
+    /**
+     * The one HTTP client of the app (pooled connections, HTTP/2, DNS-over-HTTPS fallback for our
+     * domains). Subscriptions use it too, so the TLS connection opened by the domain probe or the
+     * handshake is reused instead of paying a new handshake per request.
+     */
+    internal val sharedClient: OkHttpClient get() = authHttpClient
+
+    /** Picks the fastest reachable NEXUS domain (cached ~10 min); also leaves a warm connection in the pool. */
+    internal fun pickFastestDomain() = ApiHosts.ensureFastest(::probeHost)
+
     private fun probeHost(host: String): Boolean {
         val request = Request.Builder()
             .url("https://$host/api/version")
@@ -411,6 +421,17 @@ object TelegramAuthManager {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Casino state (GET) for the Memes tab; null when the server is unreachable or refuses. */
+    suspend fun casinoState(telegramId: Long, appToken: String): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching { JSONObject(httpGet("/api/v1/client/casino?telegramId=$telegramId", appToken = appToken)) }.getOrNull()
+    }
+
+    /** One spin; the server decides and pays. */
+    suspend fun casinoSpin(telegramId: Long, appToken: String, stake: Int): JSONObject? = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("telegramId", telegramId).put("stake", stake).toString()
+        httpPost("/api/v1/client/casino", body, appToken = appToken)?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 
     /** Direct client, or one that goes through the running VPN tunnel ([net.nexus.app.vpn.TunnelRoute]). */

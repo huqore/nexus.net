@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -13,84 +13,204 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
 
-/** One star: position 0..1, size 0..1, own twinkle speed and phase. */
-private class Star(val x: Float, val y: Float, val s: Float, val speed: Float, val phase: Float)
+/** Finger on the screen, fed from MainActivity.dispatchTouchEvent (window px; the sky is full screen). */
+object StarTouch {
+    @Volatile var x = 0f
+    @Volatile var y = 0f
+    @Volatile var down = false
+    /** Taps waiting to launch a shooting star from where the finger lifted. */
+    val taps = java.util.concurrent.ConcurrentLinkedQueue<Offset>()
+    private var downAt = 0L
+    private var dx = 0f
+    private var dy = 0f
 
-/** Seconds between shooting stars and how long one flies. */
-internal const val SHOOTING_EVERY_S = 10f
-internal const val SHOOTING_FLIGHT_S = 0.9f
-
-/**
- * Twinkling star field with a shooting star every [SHOOTING_EVERY_S] seconds.
- * Redraws at ~15 fps while only twinkling (slow, the eye can't tell, and every backdrop frame makes
- * the glass re-render) and at full frame rate only while a shooting star is in the air.
- * withFrameNanos suspends while nothing is drawn, so it costs nothing in the background.
- */
-@Composable
-fun StarField(modifier: Modifier = Modifier) {
-    val stars = remember {
-        val r = java.util.Random(42)
-        List(90) { Star(r.nextFloat(), r.nextFloat(), r.nextFloat(), 0.6f + r.nextFloat() * 1.6f, r.nextFloat() * 2f * PI.toFloat()) }
-    }
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = System.nanoTime()
-        while (true) {
-            val now = withFrameNanos { it }
-            t = ((now - start) / 1_000_000_000.0).toFloat()
-            if (shootingProgress(t) < 0f) delay(66)
-        }
-    }
-    Canvas(modifier.fillMaxSize()) {
-        val unit = 1.dp.toPx()
-        for (st in stars) {
-            val tw = 0.5f + 0.5f * sin(t * st.speed + st.phase)          // 0..1
-            val a = (0.10f + st.s * 0.42f) * (0.35f + 0.65f * tw)
-            val r = (0.55f + st.s * 0.95f) * unit
-            val c = Offset(st.x * size.width, st.y * size.height)
-            if (st.s > 0.85f) {
-                // the brightest few get a soft halo when they flare up
-                drawCircle(Color.White.copy(alpha = a * 0.25f * tw), radius = r * 3.2f, center = c)
+    fun feed(ev: android.view.MotionEvent) {
+        x = ev.rawX; y = ev.rawY
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { down = true; downAt = ev.eventTime; dx = x; dy = y }
+            android.view.MotionEvent.ACTION_UP -> {
+                down = false
+                val moved = kotlin.math.abs(x - dx) + kotlin.math.abs(y - dy)
+                if (ev.eventTime - downAt < 250 && moved < 30f && taps.size < 4) taps.add(Offset(x, y))
             }
-            drawCircle(Color.White.copy(alpha = a), radius = r, center = c)
-        }
-
-        val p = shootingProgress(t)
-        if (p >= 0f) {
-            // each flight gets its own start point and angle from its index
-            val n = (t / SHOOTING_EVERY_S).toInt()
-            val rnd = java.util.Random(1000L + n)
-            val fromLeft = rnd.nextBoolean()
-            val ang = ((18f + rnd.nextFloat() * 22f) * PI / 180f).toFloat()
-            val dir = Offset(if (fromLeft) cos(ang) else -cos(ang), sin(ang))
-            val start = Offset(
-                size.width * (if (fromLeft) 0.05f + rnd.nextFloat() * 0.45f else 0.5f + rnd.nextFloat() * 0.45f),
-                size.height * (0.05f + rnd.nextFloat() * 0.35f),
-            )
-            val travel = size.minDimension * 0.75f
-            val ease = 1f - (1f - p) * (1f - p)                          // fast in, slowing out
-            val head = start + dir * (travel * ease)
-            val fade = if (p < 0.15f) p / 0.15f else (1f - p) / 0.85f      // flare in, fade out
-            val tail = head - dir * (110.dp.toPx() * (0.4f + 0.6f * fade))
-            drawLine(
-                Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.75f * fade)), start = tail, end = head),
-                start = tail, end = head, strokeWidth = 1.6f * unit, cap = StrokeCap.Round,
-            )
-            drawCircle(Color.White.copy(alpha = 0.35f * fade), radius = 4f * unit, center = head)
-            drawCircle(Color.White.copy(alpha = 0.95f * fade), radius = 1.4f * unit, center = head)
+            android.view.MotionEvent.ACTION_CANCEL -> down = false
         }
     }
 }
 
-/** 0..1 while a shooting star is flying (the first starts 3 s in), -1 otherwise. */
-internal fun shootingProgress(t: Float): Float {
-    val local = (t - 3f).let { if (it < 0f) return -1f else it % SHOOTING_EVERY_S }
-    return if (local < SHOOTING_FLIGHT_S) local / SHOOTING_FLIGHT_S else -1f
+/** Sky settings, set by MainActivity from Settings. */
+object StarPrefs {
+    var level by androidx.compose.runtime.mutableIntStateOf(3)
+    var shooting by androidx.compose.runtime.mutableIntStateOf(2)
+}
+
+/** A star lives: fades in, twinkles while drifting a little, fades out, and is born again elsewhere. */
+private class Star {
+    var x = 0f; var y = 0f; var s = 0f; var tw = 1f; var ph = 0f
+    var age = 0f; var life = 1f
+    var vx = 0f; var vy = 0f
+    var ox = 0f; var oy = 0f   // push from the finger, springs back
+    var glow = 0f              // brightens near the finger
+
+    fun born(first: Boolean) {
+        x = Random.nextFloat(); y = Random.nextFloat(); s = Random.nextFloat()
+        tw = 0.6f + Random.nextFloat() * 1.8f; ph = Random.nextFloat() * 6.28f
+        life = 7f + Random.nextFloat() * 16f
+        age = if (first) Random.nextFloat() * life else 0f
+        vx = (Random.nextFloat() - 0.5f) * 0.004f; vy = (Random.nextFloat() - 0.5f) * 0.003f
+        ox = 0f; oy = 0f; glow = 0f
+    }
+}
+
+private class Meteor(val start: Offset, val dir: Offset, val speed: Float, val len: Float) {
+    var t = 0f
+    val flight = 0.8f + Random.nextFloat() * 0.6f
+}
+
+/** Stars per level 1..5 and seconds between shooting stars per level 0..4 (0 = none). */
+fun starCountFor(level: Int) = 40 + 32 * (level.coerceIn(1, 5) - 1)
+// Top level is a real starfall: a shooting star every ~0.5 s, often two or three together.
+private fun meteorEvery(level: Int) = when (level) { 1 -> 14f; 2 -> 6f; 3 -> 2.4f; 4 -> 0.5f; else -> 0f }
+private fun meteorBurst(level: Int) = when (level) { 4 -> 0.45f; 3 -> 0.2f; else -> 0.1f }
+
+/** One soft white dot (bright core, feathered edge), drawn scaled for every star: no hard disc edges. */
+private val softDot: androidx.compose.ui.graphics.ImageBitmap by lazy {
+    val n = 48
+    val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    p.shader = android.graphics.RadialGradient(
+        n / 2f, n / 2f, n / 2f,
+        intArrayOf(0xFFFFFFFF.toInt(), 0xCCFFFFFF.toInt(), 0x40FFFFFF, 0x00FFFFFF),
+        floatArrayOf(0f, 0.18f, 0.45f, 1f),
+        android.graphics.Shader.TileMode.CLAMP,
+    )
+    c.drawCircle(n / 2f, n / 2f, n / 2f, p)
+    bmp.asImageBitmap()
+}
+
+/**
+ * Living starry sky for Liquid Glass: stars fade in and out at new places, twinkle and drift; the
+ * finger pushes nearby stars aside and lights them up; a tap launches a shooting star; shooting
+ * stars fly on their own with glowing tails. ~30 fps while calm, full rate while anything moves fast.
+ */
+@Composable
+fun StarField(modifier: Modifier = Modifier, level: Int = 3, shooting: Int = 2, interactive: Boolean = true) {
+    // slow phones: fewer stars (every sky frame also re-renders the glass over it)
+    val n = if (Perf.low) minOf(starCountFor(level), 48) else starCountFor(level)
+    val stars = remember(n) { List(n) { Star().apply { born(true) } } }
+    val meteors = remember { ArrayList<Meteor>() }
+    var frame by remember { mutableLongStateOf(0L) }
+    val size = remember { floatArrayOf(1f, 1f, 0f, 0f) } // w, h, window x/y of the canvas
+    val every = meteorEvery(shooting)
+
+    fun launch(from: Offset?, w: Float, h: Float, unit: Float) {
+        val fromLeft = from?.let { it.x < w / 2 } ?: Random.nextBoolean()
+        val ang = ((14f + Random.nextFloat() * 30f) * PI / 180f).toFloat()
+        val dir = Offset(if (fromLeft) cos(ang) else -cos(ang), sin(ang))
+        val start = from ?: Offset(
+            w * (if (fromLeft) Random.nextFloat() * 0.5f else 0.5f + Random.nextFloat() * 0.5f),
+            h * Random.nextFloat() * 0.45f,
+        )
+        meteors += Meteor(start, dir, (520f + Random.nextFloat() * 420f) * unit, (70f + Random.nextFloat() * 90f) * unit)
+    }
+
+    LaunchedEffect(n, every) {
+        var last = 0L
+        var nextMeteor = if (every > 0f) 2f + Random.nextFloat() * every else Float.MAX_VALUE
+        while (true) {
+            val now = withFrameNanos { it }
+            val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+            last = now
+            val (w, h) = size[0] to size[1]
+            val unit = w / 400f
+            for (st in stars) {
+                st.age += dt
+                if (st.age >= st.life) st.born(false)
+                st.x += st.vx * dt; st.y += st.vy * dt
+                if (st.x < -0.02f || st.x > 1.02f || st.y < -0.02f || st.y > 1.02f) st.born(false)
+                // finger: nearby stars only get a little brighter (they used to be shoved aside and
+                // swell up, which looked like jelly); the glow eases in and out
+                if (interactive && StarTouch.down) {
+                    val px = st.x * w - (StarTouch.x - size[2]); val py = st.y * h - (StarTouch.y - size[3])
+                    val d2 = px * px + py * py
+                    val r = 120f * unit
+                    if (d2 < r * r) {
+                        val f = 1f - sqrt(d2) / r
+                        st.glow += (f - st.glow) * (1f - exp(-dt * 6f))
+                    }
+                }
+                st.glow *= exp(-dt * 1.5f)
+            }
+            if (interactive) while (true) {
+                val tap = StarTouch.taps.poll() ?: break
+                launch(Offset(tap.x - size[2], tap.y - size[3]), w, h, unit)
+            }
+            nextMeteor -= dt
+            if (nextMeteor <= 0f && every > 0f) {
+                launch(null, w, h, unit)
+                if (Random.nextFloat() < meteorBurst(shooting)) launch(null, w, h, unit) // often two at once at the top level
+                if (shooting >= 4 && Random.nextFloat() < 0.2f) launch(null, w, h, unit)
+                nextMeteor = every * (0.5f + Random.nextFloat())
+            }
+            meteors.forEach { it.t += dt }
+            meteors.removeAll { it.t > it.flight }
+            while (meteors.size > (if (Perf.low) 6 else 14)) meteors.removeAt(0)
+            frame = now
+            // calm sky: no need for every vsync (each backdrop frame re-renders the glass)
+            if (meteors.isEmpty() && !StarTouch.down) delay(if (Perf.low) 45 else 28)
+        }
+    }
+
+    Canvas(modifier.fillMaxSize().graphicsLayer()) {
+        frame
+        size[0] = this.size.width; size[1] = this.size.height
+        val unit = 1.dp.toPx()
+        for (st in stars) {
+            // fade in for the first 1.5 s, out for the last 2 s of its life
+            val life = (st.age / 1.5f).coerceAtMost(1f) * ((st.life - st.age) / 2f).coerceIn(0f, 1f)
+            val tw = 0.5f + 0.5f * sin(st.age * st.tw * 2f + st.ph)
+            // gentle twinkle, a touch brighter under the finger; size never changes
+            val a = ((0.14f + st.s * 0.46f) * (0.55f + 0.45f * tw) + st.glow * 0.35f).coerceAtMost(1f) * life
+            if (a <= 0.01f) continue
+            val r = (1.6f + st.s * 2.2f) * unit // radius of the feathered dot; the bright core is ~1/5 of it
+            val cx = st.x * this.size.width; val cy = st.y * this.size.height
+            val d = (r * 2f).toInt().coerceAtLeast(2)
+            drawImage(
+                softDot, srcOffset = IntOffset.Zero, srcSize = IntSize(softDot.width, softDot.height),
+                dstOffset = IntOffset((cx - d / 2f).toInt(), (cy - d / 2f).toInt()), dstSize = IntSize(d, d),
+                alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            )
+        }
+        for (m in meteors) {
+            val p = m.t / m.flight
+            val head = m.start + m.dir * (m.speed * m.t)
+            val fade = if (p < 0.12f) p / 0.12f else ((1f - p) / 0.88f).coerceAtLeast(0f)
+            val tail = head - m.dir * (m.len * (0.5f + 0.5f * fade))
+            drawLine(
+                Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.18f * fade)), start = tail, end = head),
+                start = tail, end = head, strokeWidth = 5f * unit, cap = StrokeCap.Round,
+            )
+            drawLine(
+                Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f * fade)), start = tail, end = head),
+                start = tail, end = head, strokeWidth = 1.6f * unit, cap = StrokeCap.Round,
+            )
+            drawCircle(Color.White.copy(alpha = 0.3f * fade), radius = 5f * unit, center = head)
+            drawCircle(Color.White.copy(alpha = 0.95f * fade), radius = 1.5f * unit, center = head)
+        }
+    }
 }

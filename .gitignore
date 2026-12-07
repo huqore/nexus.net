@@ -7,6 +7,7 @@
 /app/build
 /app/libs/libv2ray.aar
 /app/libs/libv2ray.aar.part
+/app/libs/*.bak
 *.apk
 .kotlin
 /nexus-support-bot/

@@ -90,7 +90,7 @@ class UpdateCheckJob : JobService() {
             val text = if (resolved.patch != null) context.getString(R.string.update_notif_text_patch, mb)
                 else context.getString(R.string.update_notif_text, mb)
             val n = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(net.nexus.app.ui.AppIconManager.avatarRes(Store(context).loadSettings().appIcon))
+                .setSmallIcon(net.nexus.app.R.drawable.ic_stat_vpn)
                 .setContentTitle(context.getString(R.string.update_notif_title, resolved.versionName))
                 .setContentText(text)
                 .setAutoCancel(true)

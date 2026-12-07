@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widgets. Android 12+ overrides these with the wallpaper palette (values-v31). -->
+<resources>
+    <color name="widget_bg">#15132A</color>
+    <color name="widget_stroke">#2B2650</color>
+    <color name="widget_chip">#221E3D</color>
+    <color name="widget_text">#F1EFFA</color>
+    <color name="widget_muted">#8C88A8</color>
+    <color name="widget_accent">#B79CFF</color>
+    <color name="widget_on_accent">#22104A</color>
+    <color name="widget_container">#2E2458</color>
+    <color name="widget_on_container">#E4DAFF</color>
+    <color name="widget_ok">#3DDC97</color>
+    <color name="widget_wait">#E5C14A</color>
+    <dimen name="widget_radius">24dp</dimen>
+</resources>

@@ -49,6 +49,8 @@ object LiquidBackdrop {
     val scene = BackdropHolder()
     /** The tab bar itself (glass + icons + labels): what the selection drop refracts. */
     val dock = BackdropHolder()
+    /** Home screen content without the glass power button (the drop refracts the text under it). */
+    val home = BackdropHolder()
 
     /** RuntimeShader (AGSL) needs Android 13. Older devices keep the drawn glass (LiquidGlass.kt). */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !disabled
@@ -96,6 +98,8 @@ fun Modifier.liquidBackgroundSource(): Modifier = this then BackdropSourceElemen
 fun Modifier.liquidDockSource(): Modifier = this then BackdropSourceElement(LiquidBackdrop.dock, includeBackground = false)
 
 /** Records background + this content (the screen) for glass that floats above it (tab bar). */
+fun Modifier.liquidHomeSource(): Modifier = this then BackdropSourceElement(LiquidBackdrop.home, includeBackground = true)
+
 fun Modifier.liquidSceneSource(): Modifier = this then BackdropSourceElement(LiquidBackdrop.scene, includeBackground = true)
 
 private data class BackdropSourceElement(val holder: BackdropHolder, val includeBackground: Boolean) :
@@ -185,8 +189,9 @@ private class LiquidGlassNode(var shape: Shape, var spec: GlassSpec, var source:
         val h = ceil(size.height).toInt() + pad * 2
 
         // Light is quantised so tiny sensor jitter doesn't rebuild every glass effect.
-        val qx = kotlin.math.round(GlassLight.x * 50f) / 50f
-        val qy = kotlin.math.round(GlassLight.y * 50f) / 50f
+        // finer steps than before (1/50 jumped visibly); the light now glides slowly, so this rarely rebuilds
+        val qx = kotlin.math.round(GlassLight.x * 160f) / 160f
+        val qy = kotlin.math.round(GlassLight.y * 160f) / 160f
         val key = listOf(size.width, size.height, radius, pad, s, qx, qy, NX.isLightTheme, density)
         val effect = cachedEffect.takeIf { key == effectKey } ?: try {
             val shader = lens ?: LensShader().also { lens = it }

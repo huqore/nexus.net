@@ -70,6 +70,28 @@ object DropTuning {
     const val STRETCH = 0.14f      // how far the near side reaches for it
 }
 
+/**
+ * Kinds of liquid for the glass power button: same drop, different behaviour.
+ * [damping]/[stiffness] — how it wobbles back, [idle] — flow at rest, [spikes]/[lobes]/[waveSpeed] —
+ * the connected bumps, [pull]/[stretch] — how it reaches for the finger, [refraction]/[dispersion] — the glass.
+ */
+enum class DropKind(
+    val id: String, val ru: String, val en: String,
+    val damping: Float, val stiffness: Float, val idle: Float,
+    val spikes: Float, val lobes: Float, val waveSpeed: Float,
+    val pull: Float, val stretch: Float, val refraction: Float, val dispersion: Float,
+) {
+    DROP("drop", "Капля", "Drop", DropTuning.DAMPING, DropTuning.STIFFNESS, DropTuning.IDLE, DropTuning.SPIKES, DropTuning.LOBES, DropTuning.WAVE_SPEED, DropTuning.PULL_DP, DropTuning.STRETCH, DropTuning.REFRACTION, DropTuning.DISPERSION),
+    MERCURY("mercury", "Ртуть", "Mercury", 42f, 280f, 0.35f, 0.45f, 8f, 1.6f, 11f, 0.07f, 0.98f, 0.25f),
+    JELLY("jelly", "Желе", "Jelly", 8f, 150f, 1.6f, 1.3f, 9f, 1.1f, 30f, 0.24f, 0.72f, 0.75f),
+    BUBBLE("bubble", "Пузырь", "Bubble", 16f, 110f, 2.3f, 0.55f, 6f, 2.2f, 24f, 0.18f, 0.5f, 1.35f),
+    HONEY("honey", "Мёд", "Honey", 64f, 70f, 0.55f, 0.85f, 18f, 0.45f, 28f, 0.22f, 0.85f, 0.55f);
+
+    companion object {
+        fun fromId(id: String?): DropKind = entries.firstOrNull { it.id == id } ?: DROP
+    }
+}
+
 private class Spring(var x: Float) { var v = 0f; var to = x
     fun step(k: Float, z: Float, dt: Float) { v += ((to - x) * k - v * z) * dt; x += v * dt }
 }
@@ -94,10 +116,11 @@ private class DropPhysics {
     var t = 0f
     var pulseAt = -99f
     var waveDue = false
+    var kind = DropKind.DROP
 
     fun step(dt: Float) {
         t += dt
-        val k = DropTuning.STIFFNESS; val z = DropTuning.DAMPING
+        val k = kind.stiffness; val z = kind.damping
         scale.step(k * 1.2f, z, dt); glow.step(60f, 14f, dt)
         stretch.step(k * 0.8f, z, dt); ox.step(k * 0.7f, z, dt); oy.step(k * 0.7f, z, dt)
         cookie.step(60f, 10f, dt); on.step(30f, 11f, dt)
@@ -117,11 +140,16 @@ fun LiquidDropButton(
     status: VpnStatus,
     buttonSize: Dp,
     iconTint: Color,
+    pressEffect: Boolean = true,
+    kind: DropKind = DropKind.DROP,
+    source: BackdropHolder = LiquidBackdrop.background,
     onClick: () -> Unit,
 ) {
     val connected = status == VpnStatus.CONNECTED
+    val wavesOn by rememberUpdatedState(pressEffect)
     val connecting = status == VpnStatus.CONNECTING
     val phys = remember { DropPhysics() }
+    phys.kind = kind
     phys.cookie.to = if (connected) 1f else if (connecting) 0.6f else 0f
     phys.on.to = if (connected) 1f else 0f
     val currentStatus by rememberUpdatedState(status)
@@ -193,9 +221,9 @@ fun LiquidDropButton(
                         val d = ch.position - c
                         if ((ch.position - down.position).getDistance() > 8.dp.toPx()) moved = true
                         val dist = hypot(d.x, d.y)
-                        val pull = DropTuning.PULL_DP.dp.toPx() * tanh(dist / 120.dp.toPx())
+                        val pull = phys.kind.pull.dp.toPx() * tanh(dist / 120.dp.toPx())
                         if (dist > 0f) { phys.ox.to = d.x / dist * pull; phys.oy.to = d.y / dist * pull }
-                        phys.stretch.to = DropTuning.STRETCH * tanh(dist / 160.dp.toPx())
+                        phys.stretch.to = phys.kind.stretch * tanh(dist / 160.dp.toPx())
                         if (dist > 4.dp.toPx()) phys.ang = atan2(d.y, d.x)
                         ch.consume()
                     }
@@ -203,7 +231,9 @@ fun LiquidDropButton(
                     if (!moved && System.currentTimeMillis() - t0 < 450) {
                         phys.pulseAt = phys.t
                         // turning ON: the drop fires a glass shock wave as it pops back out
-                        phys.waveDue = currentStatus == VpnStatus.DISCONNECTED || currentStatus == VpnStatus.ERROR
+                        // Press effect (sandbox setting): the drop fires a glass shock wave on every tap
+                        phys.waveDue = wavesOn && !MotionPrefs.reduced &&
+                            (currentStatus == VpnStatus.DISCONNECTED || currentStatus == VpnStatus.ERROR)
                         click()
                     }
                 }
@@ -212,8 +242,9 @@ fun LiquidDropButton(
     ) {
         Canvas(Modifier.requiredSize(canvas).onGloballyPositioned { coordsRef[0] = it }) {
             frame // redraw on every physics tick
-            val src = LiquidBackdrop.background.layer ?: return@Canvas
-            val off = rootOffset(coordsRef[0], LiquidBackdrop.background.coords)
+            val holder = if (source.layer != null) source else LiquidBackdrop.background
+            val src = holder.layer ?: return@Canvas
+            val off = rootOffset(coordsRef[0], holder.coords)
             val dp = density
             val effect = runCatching {
                 shader.effect(
@@ -320,10 +351,10 @@ private class DropShader {
             s.setFloatUniform("uR", r)
             s.setFloatUniform("uT", p.t)
             s.setFloatUniform("uCookie", p.cookie.x.coerceAtLeast(0f))
-            s.setFloatUniform("uSpike", DropTuning.SPIKES)
-            s.setFloatUniform("uLobes", DropTuning.LOBES)
-            s.setFloatUniform("uSpeed", DropTuning.WAVE_SPEED)
-            s.setFloatUniform("uIdle", DropTuning.IDLE)
+            s.setFloatUniform("uSpike", p.kind.spikes)
+            s.setFloatUniform("uLobes", p.kind.lobes)
+            s.setFloatUniform("uSpeed", p.kind.waveSpeed)
+            s.setFloatUniform("uIdle", p.kind.idle)
             // while not dragged, a shake stretches the drop a touch along the sway
             val shake = kotlin.math.hypot(p.shx.x, p.shy.x)
             val dragging = p.stretch.x > 0.005f
@@ -332,8 +363,8 @@ private class DropShader {
             s.setFloatUniform("uScale", p.scale.x)
             s.setFloatUniform("uOn", p.on.x)
             s.setFloatUniform("uGlow", p.glow.x)
-            s.setFloatUniform("uRefr", DropTuning.REFRACTION)
-            s.setFloatUniform("uDisp", DropTuning.DISPERSION)
+            s.setFloatUniform("uRefr", p.kind.refraction)
+            s.setFloatUniform("uDisp", p.kind.dispersion)
             s.setFloatUniform("uPx", px)
             s.setFloatUniform("uLightTheme", if (light) 1f else 0f)
             return RenderEffect.createRuntimeShaderEffect(s, "content")

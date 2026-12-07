@@ -3,8 +3,6 @@ package net.nexus.app.data
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 
 data class FetchResult(
@@ -33,8 +31,10 @@ object SubscriptionFetcher {
         val variants = ApiHosts.subscriptionUrlVariants(url.trim())
         // Direct first; on a whitelist-only network retry through the running VPN tunnel
         return net.nexus.app.vpn.TunnelRoute.directThenTunnel { proxy ->
+            // NEXUS links: settle on the fastest domain first (cached), so a blocked one costs ~1.5 s, not 15 s
+            if (proxy == null && variants.size > 1) runCatching { net.nexus.app.auth.TelegramAuthManager.pickFastestDomain() }
             var last: java.io.IOException? = null
-            for (variant in variants) {
+            for (variant in ApiHosts.subscriptionUrlVariants(url.trim())) {
                 try {
                     return@directThenTunnel fetchOne(variant, hwid, proxy)
                 } catch (e: java.io.IOException) {
@@ -45,40 +45,53 @@ object SubscriptionFetcher {
         }
     }
 
+    /**
+     * One download on the app's shared OkHttp client: pooled + HTTP/2 connections (reused across
+     * refreshes), DNS-over-HTTPS fallback when a domain is DNS-blocked, gzip, and a 6 s connect timeout
+     * (it was a fresh HttpURLConnection with a 15 s connect timeout per domain).
+     */
     private fun fetchOne(url: String, hwid: String? = null, proxy: java.net.Proxy? = null): FetchResult {
         val trimmed = url.trim()
         if (!net.nexus.app.security.UrlValidator.isSecureUrl(trimmed, allowLoopback = true)) {
             error("Insecure subscription URL: HTTPS is required to protect credentials")
         }
-        val conn = ((if (proxy != null) URL(trimmed).openConnection(proxy) else URL(trimmed).openConnection()) as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 20_000
-            instanceFollowRedirects = true
-            useCaches = false
-            defaultUseCaches = false
-            setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
-            setRequestProperty("Pragma", "no-cache")
-            val model = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
-            setRequestProperty("User-Agent", "Happ/3.4.1 (NEXUS.net; Android $model)")
-            setRequestProperty("Accept", "*/*")
-            if (!hwid.isNullOrBlank()) {
-                setRequestProperty("X-HWID", hwid)
-                setRequestProperty("X-Device-Model", model)
-                setRequestProperty("X-Platform", "Android")
+        val model = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+        val request = okhttp3.Request.Builder()
+            .url(trimmed)
+            .header("Cache-Control", "no-cache, no-store, must-revalidate")
+            .header("Pragma", "no-cache")
+            .header("User-Agent", "Happ/3.4.1 (NEXUS.net; Android $model)")
+            .header("Accept", "*/*")
+            .apply {
+                if (!hwid.isNullOrBlank()) {
+                    // Remnawave fills the device card from exactly these headers; without x-device-os /
+                    // x-ver-os the device showed up with an empty platform (bot: an "empty" device)
+                    header("x-hwid", hwid)
+                    header("x-device-os", "Android")
+                    header("x-ver-os", android.os.Build.VERSION.RELEASE ?: "")
+                    header("x-device-model", model)
+                    header("X-Platform", "Android")
+                    header("X-App", "NEXUS.net App/${net.nexus.app.BuildConfig.VERSION_NAME}")
+                }
             }
-        }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) error("HTTP $code")
+            .get()
+            .build()
+        val client = net.nexus.app.auth.TelegramAuthManager.sharedClient.newBuilder()
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .apply { if (proxy != null) proxy(proxy).callTimeout(30, java.util.concurrent.TimeUnit.SECONDS) }
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            // Cap the size without trusting Content-Length
+            val peek = response.peekBody(MAX_BYTES.toLong() + 1)
+            if (peek.contentLength() > MAX_BYTES) error("response too large")
+            val body = peek.string()
+            fun h(name: String): String = decodeHeader(response.header(name))
 
-            val body = conn.inputStream.use { it.readBytes() }
-                .also { if (it.size > MAX_BYTES) error("response too large") }
-                .toString(Charsets.UTF_8)
-            fun h(name: String): String = decodeHeader(conn.getHeaderField(name))
-
-            val info = parseUserInfo(conn.getHeaderField("subscription-userinfo"))
+            val info = parseUserInfo(response.header("subscription-userinfo"))
             val title = h("profile-title").ifBlank {
-                URL(url).let { it.ref?.takeIf { r -> r.isNotBlank() } ?: it.host }
+                java.net.URL(url).let { it.ref?.takeIf { r -> r.isNotBlank() } ?: it.host }
             }
 
             val servers = parseBody(body)
@@ -94,12 +107,9 @@ object SubscriptionFetcher {
                 supportUrl = h("support-url"),
                 siteUrl = h("profile-web-page-url"),
             )
-        } finally {
-            conn.disconnect()
         }
     }
 
-    /** Header values may be sent as "base64:<data>" or standard percent/utf-8 encoded string. */
     fun decodeHeader(v: String?): String {
         if (v.isNullOrBlank()) return ""
         val trimmed = v.trim()

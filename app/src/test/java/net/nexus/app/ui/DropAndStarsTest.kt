@@ -13,10 +13,10 @@ class DropAndStarsTest {
         assertTrue((0..60).all { dropPulse(it / 100f) in 0.899f..1.021f })
     }
 
-    @Test fun shootingStarEveryTenSeconds() {
-        assertEquals(-1f, shootingProgress(1f), 0f)
-        assertTrue(shootingProgress(3.3f) in 0f..1f)
-        assertEquals(-1f, shootingProgress(8f), 0f)
-        assertTrue(shootingProgress(13.3f) in 0f..1f)
+    @Test fun starCountGrowsWithLevelAndClamps() {
+        assertEquals(40, starCountFor(1))
+        assertEquals(168, starCountFor(5))
+        assertEquals(40, starCountFor(0))
+        assertEquals(168, starCountFor(9))
     }
 }

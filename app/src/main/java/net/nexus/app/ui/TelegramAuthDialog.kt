@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -169,7 +170,7 @@ fun TelegramAuthDialog(state: TelegramAuthState, vm: MainViewModel) {
                                 contentColor = NX.onAccent
                             ),
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
@@ -192,7 +193,7 @@ fun TelegramAuthDialog(state: TelegramAuthState, vm: MainViewModel) {
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = NX.text),
                             border = androidx.compose.foundation.BorderStroke(1.dp, NX.cardBorder),
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
