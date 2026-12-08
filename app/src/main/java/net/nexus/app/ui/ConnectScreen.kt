@@ -65,6 +65,8 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -242,8 +244,8 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
 
         // Liquid Glass drop: drawn ABOVE the whole screen (a slot holds its place in the column) and
         // refracts the recorded column, so the status text and timer bend under it when it stretches.
-        // (retired in 5.0: Liquid Glass now uses a round iOS glass button, see GlassPowerButton)
-        val dropOnTop = false
+        val dropOnTop = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS && LiquidBackdrop.supported &&
+            settings.appTheme != AppTheme.SECRET_RGB
         var slotPos by remember { mutableStateOf(Offset.Zero) }
         Column(
             Modifier.fillMaxSize()
@@ -276,6 +278,28 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                 val p = m.measure(c.copy(minWidth = c.maxWidth + extra * 2, maxWidth = c.maxWidth + extra * 2))
                 layout(c.maxWidth, p.height) { p.place(-extra, 0) }
             }) {
+            if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
+                // Liquid Glass: one glass platter like an iOS widget (server on top, two stats below)
+                Box(Modifier.crumbly()) {
+                    GlassHomePlatter(
+                        selected, isAuto, connected,
+                        speedValue = speedValue, speedTesting = speedTesting,
+                        pingValue = pingValue, pinging = selected != null && selected.id in pinging,
+                        onServer = {
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            onAddServers()
+                        },
+                        onSpeed = {
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            vm.runSpeedTest()
+                        },
+                        onPing = {
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            vm.checkSelected()
+                        },
+                    )
+                }
+            } else {
             Box(Modifier.crumbly()) { ServerCard(selected, isAuto, connected) {
                 HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                 onAddServers()
@@ -298,6 +322,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                         vm.checkSelected()
                     },
                 )
+            }
             }
             }
 
@@ -460,9 +485,13 @@ internal fun PowerButton(
         label = "iconScale"
     )
 
-    // Liquid Glass: a round iOS 26 glass button (the old liquid drop is retired)
+    // Liquid Glass on Android 13+: the button is a drop of liquid glass (LiquidDropButton.kt);
+    // without the shader (older Android) a round glass button stands in for it
     if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS && !isSecretRgb) {
-        GlassPowerButton(status, buttonSize, iconTint, fx, interactionSource, angle, onClick)
+        if (LiquidBackdrop.supported) LiquidDropButton(
+            status = status, buttonSize = buttonSize, iconTint = iconTint, pressEffect = pressEffect,
+            kind = DropKind.fromId(glassShape), onClick = userClick,
+        ) else GlassPowerButton(status, buttonSize, iconTint, fx, interactionSource, angle, onClick)
         return
     }
 
@@ -936,6 +965,111 @@ private fun ServerCard(
             }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = if (m3) NX.md3.onSurfaceVariant else NX.muted, modifier = Modifier.size(28.dp))
+    }
+}
+
+/**
+ * Liquid Glass home platter, laid out like an iOS widget: one rounded glass slab, the server row on
+ * top (flag, name, chevron), a hairline, then speed and ping side by side with big numbers.
+ */
+@Composable
+private fun GlassHomePlatter(
+    selected: Server?, isAuto: Boolean, isConnected: Boolean,
+    speedValue: String, speedTesting: Boolean, pingValue: String, pinging: Boolean,
+    onServer: () -> Unit, onSpeed: () -> Unit, onPing: () -> Unit,
+) {
+    val shape = RoundedCornerShape(34.dp)
+    val sep = Ios.separator
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+            .then(
+                if (LiquidBackdrop.supported) Modifier.liquidGlass(shape, GlassSpec.Card)
+                else Modifier.clip(shape).background(Ios.cell)
+            )
+            .clip(shape)
+            .drawWithContent {
+                drawContent()
+                // specular rim, lit from the top-left
+                drawRoundRect(
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = if (NX.isLightTheme) 0.9f else 0.42f),
+                        0.5f to Color.White.copy(alpha = 0.04f),
+                        1f to Color.White.copy(alpha = if (NX.isLightTheme) 0.5f else 0.18f),
+                        start = Offset.Zero, end = Offset(size.width, size.height),
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()),
+                    style = Stroke(1.dp.toPx()),
+                )
+            },
+    ) {
+        val src = remember { MutableInteractionSource() }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .iosPressHighlight(src)
+                .clickable(interactionSource = src, indication = null, onClick = onServer)
+                .padding(start = 18.dp, end = 14.dp, top = 18.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selected != null && !(isAuto && !isConnected)) FlagBox(selected.name, size = 44.dp)
+            else Box(Modifier.size(44.dp).clip(CircleShape).background(NX.accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Bolt, null, tint = Ios.on(NX.accent), modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            val title = when {
+                isAuto && isConnected && selected != null -> stringResource(R.string.auto_server_connected, cleanServerName(selected.name))
+                isAuto -> stringResource(R.string.auto_server_title)
+                selected != null -> cleanServerName(selected.name)
+                else -> stringResource(R.string.choose_server)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ios.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (isAuto && !isConnected) stringResource(R.string.auto_server_desc) else stringResource(R.string.choose_server),
+                    fontSize = 13.sp, color = Ios.secondary, maxLines = 1,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Ios.secondary, modifier = Modifier.size(26.dp))
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(0.6.dp).background(sep))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            GlassStat(Modifier.weight(1f), Icons.Filled.BarChart, stringResource(R.string.speed_label), speedValue, speedTesting, onSpeed)
+            Box(Modifier.padding(vertical = 14.dp).width(0.6.dp).fillMaxHeight().background(sep))
+            GlassStat(Modifier.weight(1f), Icons.Filled.AccessTime, stringResource(R.string.ping_label), pingValue, pinging, onPing)
+        }
+    }
+}
+
+@Composable
+private fun GlassStat(modifier: Modifier, icon: ImageVector, label: String, value: String, loading: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Column(
+        modifier
+            .iosPressHighlight(src)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = NX.accent, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Ios.secondary, maxLines = 1)
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.height(30.dp), contentAlignment = Alignment.CenterStart) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = NX.accent)
+            else AnimatedContent(
+                targetState = value,
+                transitionSpec = {
+                    (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180)))
+                        .togetherWith(slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(140)))
+                },
+                label = "glassStatValue",
+            ) { v ->
+                Text(v, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ios.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

@@ -14,9 +14,9 @@ class DropAndStarsTest {
     }
 
     @Test fun starCountGrowsWithLevelAndClamps() {
-        assertEquals(40, starCountFor(1))
-        assertEquals(168, starCountFor(5))
-        assertEquals(40, starCountFor(0))
-        assertEquals(168, starCountFor(9))
+        assertEquals(56, starCountFor(1))
+        assertEquals(216, starCountFor(5))
+        assertEquals(56, starCountFor(0))
+        assertEquals(216, starCountFor(9))
     }
 }

@@ -42,6 +42,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -390,5 +394,118 @@ private fun FitName(text: String, color: Color) {
             } ?: 13
         }
         Text(text, color = color, fontSize = size.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Liquid Glass: the servers as an iOS inset grouped list (rows, hairlines, checkmark), not tiles.
+
+private fun groupShape(first: Boolean, last: Boolean): RoundedCornerShape {
+    val t = if (first) Ios.groupRadius else 0.dp
+    val b = if (last) Ios.groupRadius else 0.dp
+    return RoundedCornerShape(topStart = t, topEnd = t, bottomStart = b, bottomEnd = b)
+}
+
+/** Hairline at the top of a grouped row (not on the first one), inset to the text. */
+private fun Modifier.rowHairline(show: Boolean, inset: Dp, color: Color): Modifier =
+    if (!show) this else this.drawWithContent {
+        drawContent()
+        val t = maxOf(1f, 0.5.dp.toPx())
+        val x0 = inset.toPx()
+        drawRect(color, androidx.compose.ui.geometry.Offset(x0, 0f), androidx.compose.ui.geometry.Size(size.width - x0, t))
+    }
+
+/** Trailing accent checkmark that pops in for the chosen row. */
+@Composable
+private fun IosCheck(selected: Boolean) {
+    val a by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "iosRowCheck")
+    Icon(
+        Icons.Filled.Check, null, tint = NX.accent,
+        modifier = Modifier.size(22.dp).graphicsLayer { alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = 0.6f + 0.4f * a },
+    )
+}
+
+/** "Auto-select" as its own one-row group: accent icon tile, best server under the title, checkmark. */
+@Composable
+fun GlassAutoRow(selected: Boolean, best: Server?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Row(
+        modifier.fillMaxWidth()
+            .clip(groupShape(true, true))
+            .background(Ios.cell)
+            .iosPressHighlight(src)
+            .selectable(selected, src, null, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IosIconTile(Icons.Filled.Bolt)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.globe_auto_select), color = Ios.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(best?.let { cleanServerName(it.name) } ?: "AUTO", color = Ios.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IosCheck(selected)
+    }
+}
+
+/** Round glass-style ping button for the large-title bar (iOS puts actions top right). */
+@Composable
+fun GlassPingButton(isPinging: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val spin = if (isPinging) rememberInfiniteTransition(label = "gPingSpin").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "gPingA",
+    ).value else 0f
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 1.1f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "gPingS")
+    Box(
+        Modifier.size(44.dp).graphicsLayer { scaleX = s; scaleY = s }
+            .clip(CircleShape).background(Ios.fill)
+            .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Refresh, null, tint = NX.accent, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = spin })
+    }
+}
+
+/** One server in the iOS list: round flag, name, LTE chip + ping underneath, checkmark when chosen. */
+@Composable
+fun GlassServerRow(
+    server: Server, selected: Boolean, pinging: Boolean, first: Boolean, last: Boolean,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val full = cleanServerName(server.name)
+    val lte = LteTail.find(full)
+    val title = lte?.let { full.substring(0, it.range.first).trim() }?.ifEmpty { null } ?: full
+    val lteNum = lte?.groupValues?.get(1)
+    Row(
+        modifier.fillMaxWidth()
+            .clip(groupShape(first, last))
+            .background(Ios.cell)
+            .rowHairline(!first, 66.dp, Ios.separator)
+            .iosPressHighlight(src)
+            .selectable(selected, src, null, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape)) { CountryFlag(countryCodeFor(server.name), 36.dp) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ios.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (lteNum != null) {
+                    Text(
+                        "LTE $lteNum", color = Ios.secondary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Ios.fill).padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                PingLabel(server.pingMs, pinging, Ios.secondary, Modifier.weight(1f))
+            }
+        }
+        IosCheck(selected)
     }
 }

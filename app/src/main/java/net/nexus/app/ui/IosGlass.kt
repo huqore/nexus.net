@@ -25,7 +25,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,12 +45,23 @@ internal object Ios {
 
     /** systemGroupedBackground: the screen. */
     val background: Color get() = bg
+    /** AMOLED / pure black: lift the surfaces a step so cells never sink into the background. */
+    private val lift: Float get() = if (dark && bg.luminance() < 0.004f) 0.03f else 0f
     /** secondarySystemGroupedBackground: a cell (#1C1C1E on black, white on light). */
-    val cell: Color get() = if (dark) lerp(bg, Color.White, 0.11f) else Color.White
+    val cell: Color get() = if (dark) mix(bg, Color.White, 0.11f + lift) else Color.White
     /** tertiary fill: unchecked switch track, segmented track, icon buttons (#2C2C2E / #E5E5EA). */
-    val fill: Color get() = if (dark) lerp(bg, Color.White, 0.17f) else lerp(bg, Color.Black, 0.055f)
+    val fill: Color get() = if (dark) mix(bg, Color.White, 0.17f + lift) else mix(bg, Color.Black, 0.055f)
     /** systemGray4: a held cell, the selected segment (#3A3A3C / #D1D1D6). */
-    val fillStrong: Color get() = if (dark) lerp(bg, Color.White, 0.24f) else lerp(bg, Color.Black, 0.12f)
+    val fillStrong: Color get() = if (dark) mix(bg, Color.White, 0.24f + lift) else mix(bg, Color.Black, 0.12f)
+
+    /** Straight sRGB mix (Compose's lerp mixes in Oklab, which keeps near-black far too dark). */
+    private fun mix(a: Color, b: Color, t: Float): Color = Color(
+        red = a.red + (b.red - a.red) * t, green = a.green + (b.green - a.green) * t,
+        blue = a.blue + (b.blue - a.blue) * t, alpha = 1f,
+    )
+
+    /** Readable ink on [c]: white on dark/saturated colours, near-black on light ones (white theme accent). */
+    fun on(c: Color): Color = if (c.luminance() > 0.6f) Color(0xFF1C1C1E) else Color.White
     /** Opaque separator between cells. */
     val separator: Color get() = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.16f)
     val label: Color get() = NX.palette.text
@@ -125,7 +136,10 @@ internal fun IosSwitch(checked: Boolean, interaction: MutableInteractionSource, 
     val pressed by interaction.collectIsPressedAsState()
     val pos by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.78f, stiffness = 420f), label = "iosSwitchPos")
     val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 520f), label = "iosSwitchPress")
-    val track by animateColorAsState(if (checked) Ios.green else Ios.fill, tween(220), label = "iosSwitchTrack")
+    // the theme accent, not a fixed iOS green (owner); a white accent gets a dark knob to stay visible
+    val accent = NX.accent
+    val track by animateColorAsState(if (checked) accent else Ios.fill, tween(220), label = "iosSwitchTrack")
+    val knobColor = if (checked && accent.luminance() > 0.75f) Color(0xFF1C1C1E) else Color.White
     val light = NX.isLightTheme
     Canvas(modifier.size(51.dp, 31.dp)) {
         drawRoundRect(track, cornerRadius = CornerRadius(size.height / 2f))
@@ -142,7 +156,7 @@ internal fun IosSwitch(checked: Boolean, interaction: MutableInteractionSource, 
         val cr = CornerRadius(kh / 2f)
         // resting knob: white with a soft drop shadow
         drawRoundRect(Color.Black.copy(alpha = 0.16f * (1f - press)), tl + Offset(0f, 1.5.dp.toPx()), ks, cr)
-        drawRoundRect(Color.White.copy(alpha = 1f - 0.8f * press), tl, ks, cr)
+        drawRoundRect(knobColor.copy(alpha = 1f - 0.8f * press), tl, ks, cr)
         if (press > 0.01f) {
             // held: clear glass, a bright specular rim and a soft highlight at the top
             drawRoundRect(
@@ -168,6 +182,6 @@ internal fun IosIconTile(icon: ImageVector, tint: Color = NX.accent) {
         Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(tint),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(19.dp))
+        Icon(icon, null, tint = Ios.on(tint), modifier = Modifier.size(19.dp))
     }
 }

@@ -27,7 +27,7 @@ tasks.withType<Test>().configureEach {
 
 // Xray core (gomobile AAR, built by 2dust/AndroidLibXrayLite). Pinned on purpose:
 // the Kotlin wrapper in core/XrayCore.kt was written against this exact API.
-val xrayCoreVersion = "v26.10.29"
+val xrayCoreVersion = "v26.12.2"
 val xrayAar = layout.projectDirectory.file("libs/libv2ray.aar").asFile
 
 // Downloaded once at configuration time so that IDE sync and CLI builds both find it.

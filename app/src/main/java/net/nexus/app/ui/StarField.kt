@@ -58,23 +58,43 @@ object StarPrefs {
     var shooting by androidx.compose.runtime.mutableIntStateOf(2)
 }
 
-/** A star lives: fades in, twinkles while drifting a little, fades out, and is born again elsewhere. */
+/**
+ * A star lives: fades in somewhere random, scintillates (irregular twinkle from two unrelated
+ * frequencies plus rare quick sparkles, like real air turbulence), fades out, is born elsewhere.
+ * Brightness follows a power law: most stars are faint pinpricks, a few are bright; colour is a
+ * subtle temperature (blue-white, white, warm, rarely orange).
+ */
 private class Star {
-    var x = 0f; var y = 0f; var s = 0f; var tw = 1f; var ph = 0f
+    var x = 0f; var y = 0f; var s = 0f; var f1 = 1f; var f2 = 1f; var ph = 0f; var ph2 = 0f
     var age = 0f; var life = 1f
     var vx = 0f; var vy = 0f
-    var ox = 0f; var oy = 0f   // push from the finger, springs back
     var glow = 0f              // brightens near the finger
+    var sparkle = 0f           // brief scintillation flash
+    var tint = 0               // index into STAR_TINTS
 
     fun born(first: Boolean) {
-        x = Random.nextFloat(); y = Random.nextFloat(); s = Random.nextFloat()
-        tw = 0.6f + Random.nextFloat() * 1.8f; ph = Random.nextFloat() * 6.28f
-        life = 7f + Random.nextFloat() * 16f
+        x = Random.nextFloat(); y = Random.nextFloat()
+        val u = Random.nextFloat()
+        s = u * u * u // power law: few bright stars
+        f1 = 0.7f + Random.nextFloat() * 1.6f; f2 = 2.3f + Random.nextFloat() * 3.1f
+        ph = Random.nextFloat() * 6.28f; ph2 = Random.nextFloat() * 6.28f
+        life = 9f + Random.nextFloat() * 22f
         age = if (first) Random.nextFloat() * life else 0f
-        vx = (Random.nextFloat() - 0.5f) * 0.004f; vy = (Random.nextFloat() - 0.5f) * 0.003f
-        ox = 0f; oy = 0f; glow = 0f
+        // the sky turns very slowly; individual stars barely move
+        vx = (Random.nextFloat() - 0.5f) * 0.0012f; vy = (Random.nextFloat() - 0.5f) * 0.0008f
+        glow = 0f; sparkle = 0f
+        val t = Random.nextFloat()
+        tint = when { t < 0.22f -> 1; t < 0.34f -> 2; t < 0.38f -> 3; else -> 0 }
     }
 }
+
+/** white, blue-white, warm, orange (multiplied over the white dot). */
+private val STAR_TINTS = listOf(
+    androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFFFFFFF), androidx.compose.ui.graphics.BlendMode.Modulate),
+    androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFCFDDFF), androidx.compose.ui.graphics.BlendMode.Modulate),
+    androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFFFF1D6), androidx.compose.ui.graphics.BlendMode.Modulate),
+    androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFFFC9A0), androidx.compose.ui.graphics.BlendMode.Modulate),
+)
 
 private class Meteor(val start: Offset, val dir: Offset, val speed: Float, val len: Float) {
     var t = 0f
@@ -82,7 +102,7 @@ private class Meteor(val start: Offset, val dir: Offset, val speed: Float, val l
 }
 
 /** Stars per level 1..5 and seconds between shooting stars per level 0..4 (0 = none). */
-fun starCountFor(level: Int) = 40 + 32 * (level.coerceIn(1, 5) - 1)
+fun starCountFor(level: Int) = 56 + 40 * (level.coerceIn(1, 5) - 1)
 // Top level is a real starfall: a shooting star every ~0.5 s, often two or three together.
 private fun meteorEvery(level: Int) = when (level) { 1 -> 14f; 2 -> 6f; 3 -> 2.4f; 4 -> 0.5f; else -> 0f }
 private fun meteorBurst(level: Int) = when (level) { 4 -> 0.45f; 3 -> 0.2f; else -> 0.1f }
@@ -155,6 +175,9 @@ fun StarField(modifier: Modifier = Modifier, level: Int = 3, shooting: Int = 2, 
                     }
                 }
                 st.glow *= exp(-dt * 1.5f)
+                // rare scintillation flash, more often for brighter stars
+                if (Random.nextFloat() < dt * (0.02f + 0.12f * st.s)) st.sparkle = 1f
+                st.sparkle *= exp(-dt * 7f)
             }
             if (interactive) while (true) {
                 val tap = StarTouch.taps.poll() ?: break
@@ -181,20 +204,39 @@ fun StarField(modifier: Modifier = Modifier, level: Int = 3, shooting: Int = 2, 
         size[0] = this.size.width; size[1] = this.size.height
         val unit = 1.dp.toPx()
         for (st in stars) {
-            // fade in for the first 1.5 s, out for the last 2 s of its life
-            val life = (st.age / 1.5f).coerceAtMost(1f) * ((st.life - st.age) / 2f).coerceIn(0f, 1f)
-            val tw = 0.5f + 0.5f * sin(st.age * st.tw * 2f + st.ph)
-            // gentle twinkle, a touch brighter under the finger; size never changes
-            val a = ((0.14f + st.s * 0.46f) * (0.55f + 0.45f * tw) + st.glow * 0.35f).coerceAtMost(1f) * life
+            // slow fade in (2.5 s) and out (3 s): stars appear and vanish, they never pop
+            val life = smooth((st.age / 2.5f).coerceAtMost(1f)) * smooth(((st.life - st.age) / 3f).coerceIn(0f, 1f))
+            // scintillation: two unrelated frequencies + a rare flash; faint stars flicker less
+            val t = st.age
+            val sc = 0.5f * sin(t * st.f1 + st.ph) + 0.3f * sin(t * st.f2 + st.ph2) + 0.2f * sin(t * (st.f1 + st.f2) * 1.9f)
+            val depth = 0.18f + 0.32f * st.s
+            val tw = (1f + sc * depth + st.sparkle * 0.6f).coerceAtLeast(0.2f)
+            val base = 0.10f + 0.70f * st.s
+            val a = (base * tw + st.glow * 0.35f).coerceIn(0f, 1f) * life
             if (a <= 0.01f) continue
-            val r = (1.6f + st.s * 2.2f) * unit // radius of the feathered dot; the bright core is ~1/5 of it
+            val r = (1.1f + st.s * 2.6f + st.sparkle * 0.8f) * unit // feathered dot; the core is ~1/5 of it
             val cx = st.x * this.size.width; val cy = st.y * this.size.height
             val d = (r * 2f).toInt().coerceAtLeast(2)
             drawImage(
                 softDot, srcOffset = IntOffset.Zero, srcSize = IntSize(softDot.width, softDot.height),
                 dstOffset = IntOffset((cx - d / 2f).toInt(), (cy - d / 2f).toInt()), dstSize = IntSize(d, d),
-                alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                alpha = a, colorFilter = STAR_TINTS[st.tint], filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
             )
+            // the brightest few get a faint halo and thin diffraction glints that breathe with the twinkle
+            if (st.s > 0.55f) {
+                val g = ((st.s - 0.55f) / 0.45f) * a
+                val hd = (r * 5f).toInt()
+                drawImage(
+                    softDot, srcOffset = IntOffset.Zero, srcSize = IntSize(softDot.width, softDot.height),
+                    dstOffset = IntOffset((cx - hd / 2f).toInt(), (cy - hd / 2f).toInt()), dstSize = IntSize(hd, hd),
+                    alpha = 0.12f * g, colorFilter = STAR_TINTS[st.tint], filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                )
+                val len = r * (3.2f + 1.6f * tw)
+                val sw = 0.6f * unit
+                val c0 = Color.White.copy(alpha = 0.55f * g)
+                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, c0, Color.Transparent), cx - len, cx + len), Offset(cx - len, cy), Offset(cx + len, cy), sw)
+                drawLine(Brush.verticalGradient(listOf(Color.Transparent, c0, Color.Transparent), cy - len, cy + len), Offset(cx, cy - len), Offset(cx, cy + len), sw)
+            }
         }
         for (m in meteors) {
             val p = m.t / m.flight
@@ -214,3 +256,5 @@ fun StarField(modifier: Modifier = Modifier, level: Int = 3, shooting: Int = 2, 
         }
     }
 }
+
+private fun smooth(x: Float): Float = x * x * (3f - 2f * x)

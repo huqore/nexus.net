@@ -438,122 +438,83 @@ fun CatRabbitsOverlay() {
 
 // ------------------------------------------------------------------------------------------ crumble
 
-/** One UI element that came loose: its own layout box plus how far it has fallen. */
-internal class Body {
+/**
+ * One UI element that came loose: its layout box ([home]) and a rigid body of exactly that size
+ * that falls, collides with the other elements and the screen edges, slides and tips over.
+ */
+internal class Body(id: Int) {
+    val phys = PhysBody(id)
     var home: androidx.compose.ui.geometry.Rect? = null
-    var dx = 0f; var dy = 0f; var vx = 0f; var vy = 0f; var rot = 0f; var vr = 0f
-    /** Angle on screen: follows [rot], but eases into it when the element settles flat. */
-    var shown = 0f
-    var resting = false
     var held = false
+    private var started = false
+    /** On screen right now (a list row scrolled away or a hidden element must not collide). */
+    var attached = false
+    /** Just created: gets nudged inside the walls once before its first step. */
+    var fresh = true
 
     /**
-     * New layout box (text that changed width, a timer ticking). The element must not move on
-     * screen because of it: the offset absorbs the change, keeping its visual centre where it was.
+     * New layout box (text that changed width, a timer ticking). The element must not move on screen
+     * because of it: the body keeps its place, only its size follows the box.
      */
     fun rehome(r: androidx.compose.ui.geometry.Rect) {
-        val old = home
-        if (old != null && old != r) { dx += old.center.x - r.center.x; dy += old.center.y - r.center.y }
         home = r
+        attached = true
+        phys.setBox(r.width, r.height)
+        if (held) phys.freeze()
+        if (!started) {
+            started = true
+            phys.px = r.center.x; phys.py = r.center.y
+            phys.vx = (Random.nextFloat() - 0.5f) * 220f
+            phys.vy = -Random.nextFloat() * 150f
+            phys.w = (Random.nextFloat() - 0.5f) * 2.4f
+        }
     }
 
-    /** Half extents of the element as it lies now (rotated), for stacking. */
-    fun halfW(): Float { val h = home!!; val a = Math.toRadians(rot.toDouble()); return (abs(kotlin.math.cos(a)) * h.width / 2 + abs(kotlin.math.sin(a)) * h.height / 2).toFloat() }
-    fun halfH(): Float { val h = home!!; val a = Math.toRadians(rot.toDouble()); return (abs(kotlin.math.sin(a)) * h.width / 2 + abs(kotlin.math.cos(a)) * h.height / 2).toFloat() }
-    fun cx() = home!!.center.x + dx
-    fun cy() = home!!.center.y + dy
+    val ready get() = started && attached && home != null
+    /** Offset from the layout box and the angle in degrees, for the graphics layer. */
+    val dx get() = phys.px - (home?.center?.x ?: phys.px)
+    val dy get() = phys.py - (home?.center?.y ?: phys.py)
+    val shown get() = Math.toDegrees(phys.ang.toDouble()).toFloat()
 }
 
-/** Elements of one screen falling off their grid and piling up at the bottom (height map). */
+/** Elements of one screen as rigid bodies in a box the size of the screen (above the tab bar). */
 internal class CrumbleWorld {
     val bodies = HashMap<Int, Body>()
     var bounds = androidx.compose.ui.geometry.Rect.Zero
     var gathering = 0f
     var frame by mutableLongStateOf(0L)
-    private val bin = 6f
-    private var floor = FloatArray(0)
+    private val world = PhysWorld()
+    private var nextId = 1
 
-    private fun resetFloor() {
-        floor = FloatArray((bounds.width / bin).toInt() + 2) { bounds.bottom }
-    }
-
-    private fun bins(b: Body): IntRange {
-        val x0 = b.cx() - b.halfW() - bounds.left
-        val i0 = (x0 / bin).toInt().coerceIn(0, floor.size - 1)
-        val i1 = ((x0 + 2 * b.halfW()) / bin).toInt().coerceIn(0, floor.size - 1)
-        return i0..i1
-    }
-
-    fun body(key: Int): Body = bodies.getOrPut(key) {
-        Body().apply { vx = (Random.nextFloat() - 0.5f) * 220f; vr = (Random.nextFloat() - 0.5f) * 160f; vy = -Random.nextFloat() * 150f }
-    }
-
-    /**
-     * Floor from the elements still lying in the pile, bottom-up (after one was picked up or thrown).
-     * An element whose support was taken away falls; everything else stays exactly where it lies.
-     */
-    fun rebuildFloor() {
-        resetFloor()
-        val lying = bodies.values.filter { it.home != null && it.resting && !it.held }.sortedByDescending { it.cy() + it.halfH() }
-        for (b in lying) {
-            val r = bins(b)
-            var top = Float.MAX_VALUE
-            for (i in r) top = minOf(top, floor[i])
-            val bottom = b.cy() + b.halfH()
-            if (bottom < top - 8f) { b.resting = false; b.vy = 0f; continue }
-            val y = b.cy() - b.halfH()
-            for (i in r) floor[i] = minOf(floor[i], y)
-        }
-    }
+    fun body(key: Int): Body = bodies.getOrPut(key) { Body(nextId++) }
 
     fun kick(power: Float) {
-        resetFloor()
-        bodies.values.filterNot { it.held }.forEach {
-            it.resting = false
-            it.vy = -power * (0.4f + Random.nextFloat() * 0.8f)
-            it.vx += (Random.nextFloat() - 0.5f) * power * 0.7f
-            it.vr += (Random.nextFloat() - 0.5f) * 300f
+        for (b in bodies.values) if (b.ready && !b.held) {
+            b.phys.vy = -power * (0.4f + Random.nextFloat() * 0.8f)
+            b.phys.vx += (Random.nextFloat() - 0.5f) * power * 0.7f
+            b.phys.w += (Random.nextFloat() - 0.5f) * 6f
         }
     }
 
     fun step(dt: Float, g: Float) {
         if (bounds.width <= 0f) return
-        if (floor.isEmpty()) resetFloor()
-        for (b in bodies.values) {
-            b.shown = if (b.resting) b.shown + (b.rot - b.shown) * (1f - kotlin.math.exp(-dt * 14f)) else b.rot
-        }
-        // the lowest elements land first, so the pile builds bottom-up
-        val order = bodies.values.filter { it.home != null && !it.resting && !it.held }.sortedByDescending { it.cy() + it.halfH() }
-        for (b in order) {
-            b.vy += g * dt
-            b.dx += b.vx * dt; b.dy += b.vy * dt; b.rot += b.vr * dt
-            b.vx *= 0.99f
-            val hw = b.halfW()
-            if (b.cx() - hw < bounds.left) { b.dx += bounds.left - (b.cx() - hw); b.vx = -b.vx * 0.4f }
-            if (b.cx() + hw > bounds.right) { b.dx -= (b.cx() + hw) - bounds.right; b.vx = -b.vx * 0.4f }
-            if (b.vy <= 0f) continue
-            val r = bins(b)
-            var top = Float.MAX_VALUE
-            for (i in r) top = minOf(top, floor[i])
-            val hh = b.halfH()
-            if (b.cy() + hh >= top) {
-                b.dy -= (b.cy() + hh) - top
-                if (b.vy > 1100f) { b.vy = -b.vy * 0.2f; b.vr *= 0.5f; continue }
-                // Lands and tips over onto its nearest side, like a real card: lying flat its box is
-                // its true outline, so nothing piles onto empty air (a tilted card's bounding box
-                // used to hold others up in mid-air). The angle eases over, the position is final.
-                b.resting = true; b.vy = 0f; b.vx = 0f; b.vr = 0f
-                val bottom = b.cy() + hh
-                b.rot = Math.round(b.rot / 90f) * 90f
-                b.dy += bottom - (b.cy() + b.halfH())
-                val r2 = bins(b)
-                var top2 = Float.MAX_VALUE
-                for (i in r2) top2 = minOf(top2, floor[i])
-                if (b.cy() + b.halfH() > top2) b.dy -= (b.cy() + b.halfH()) - top2
-                val y = b.cy() - b.halfH()
-                for (i in r2) floor[i] = minOf(floor[i], y)
+        // the pile lies on the tab bar, not behind it
+        val dock = DockBounds.rect
+        val floor = if (!dock.isEmpty && dock.top > bounds.top + bounds.height * 0.5f) minOf(bounds.bottom, dock.top) else bounds.bottom
+        world.setBounds(bounds.left, bounds.top, bounds.right, floor)
+        // bodies whose element is on screen take part
+        world.bodies.clear()
+        for (b in bodies.values) if (b.ready) {
+            if (b.fresh) {
+                // an element born below the floor (a list row under the tab bar) starts just above it
+                b.fresh = false
+                val p = b.phys
+                p.px = p.px.coerceIn(bounds.left + p.hw, maxOf(bounds.left + p.hw, bounds.right - p.hw))
+                p.py = p.py.coerceIn(bounds.top + p.hh, maxOf(bounds.top + p.hh, floor - p.hh - 1f))
             }
+            world.bodies += b.phys
         }
+        world.step(dt, g)
     }
 }
 
@@ -568,6 +529,7 @@ fun Modifier.crumbly(): Modifier = composed {
     if (world == null || !Memes.crumbled) return@composed this
     val key = androidx.compose.runtime.currentCompositeKeyHash
     val body = remember(world) { world.body(key) }
+    androidx.compose.runtime.DisposableEffect(body) { onDispose { body.attached = false; body.held = false; body.phys.unfreeze() } }
     this
         // outside the layer: the layout box, not where the element has fallen to
         .onGloballyPositioned { c -> body.rehome(c.boundsInRoot()) }
@@ -577,7 +539,7 @@ fun Modifier.crumbly(): Modifier = composed {
             translationX = body.dx * (1f - k)
             translationY = body.dy * (1f - k)
             rotationZ = body.shown * (1f - k)
-            if (body.held) { scaleX = 1.04f; scaleY = 1.04f } else { scaleX = 1f; scaleY = 1f }
+            if (body.held) { scaleX = 1.03f; scaleY = 1.03f } else { scaleX = 1f; scaleY = 1f }
         }
         // grab it: drag it about, twist it (two fingers, or swing it with one), let go to throw it
         .pointerInput(world) {
@@ -593,25 +555,29 @@ fun Modifier.crumbly(): Modifier = composed {
                     val pan = ev.calculatePan()
                     val twist = if (pressed.size > 1) ev.calculateRotation() else 0f
                     // local (rotated) delta back to screen space
-                    val a = Math.toRadians(body.shown.toDouble())
+                    val a = body.phys.ang.toDouble()
                     val sx = (pan.x * kotlin.math.cos(a) - pan.y * kotlin.math.sin(a)).toFloat()
                     val sy = (pan.x * kotlin.math.sin(a) + pan.y * kotlin.math.cos(a)).toFloat()
                     moved += abs(sx) + abs(sy) + abs(twist) * 3f
                     if (moved > viewConfiguration.touchSlop) {
-                        if (!body.held) { body.held = true; body.resting = false; body.rot = body.shown; world.rebuildFloor() }
+                        // held: the body becomes kinematic (infinite mass), so it shoves the others aside
+                        if (!body.held) { body.held = true; body.phys.freeze() }
                         val swing = if (pressed.size == 1) sx * 0.12f else 0f
-                        body.dx += sx; body.dy += sy; body.rot += twist + swing
+                        body.phys.px += sx; body.phys.py += sy
+                        body.phys.ang += Math.toRadians((twist + swing).toDouble()).toFloat()
                         val t = ev.changes.first().uptimeMillis
                         val dts = ((t - lastT).coerceAtLeast(1L)) / 1000f
                         lastT = t
                         vx = vx * 0.6f + sx / dts * 0.4f; vy = vy * 0.6f + sy / dts * 0.4f; vr = vr * 0.6f + (twist + swing) / dts * 0.4f
+                        body.phys.vx = vx; body.phys.vy = vy; body.phys.w = Math.toRadians(vr.toDouble()).toFloat()
                         ev.changes.forEach { it.consume() }
                     }
                 }
                 if (body.held) {
                     body.held = false
-                    body.vx = vx.coerceIn(-4000f, 4000f); body.vy = vy.coerceIn(-4000f, 4000f); body.vr = vr.coerceIn(-900f, 900f)
-                    world.rebuildFloor()
+                    body.phys.unfreeze()
+                    body.phys.vx = vx.coerceIn(-4000f, 4000f); body.phys.vy = vy.coerceIn(-4000f, 4000f)
+                    body.phys.w = Math.toRadians(vr.coerceIn(-900f, 900f).toDouble()).toFloat()
                 }
             }
         }

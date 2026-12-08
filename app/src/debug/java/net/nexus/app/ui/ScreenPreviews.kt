@@ -168,3 +168,6 @@ private fun OnbHarness(step: Int) {
 // Home in the owner's black theme: connected (status capsule with the timer) and disconnected
 @Preview(name = "S Connect M Black on", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_On() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.BLACK_SCREEN, connected = true)
 @Preview(name = "S Connect M Black off", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_Off() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.BLACK_SCREEN)
+@Preview(name = "S Settings G White", widthDp = 400, heightDp = 1500) @Composable fun S_Settings_G_White() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, AppTheme.WHITE_SCREEN)
+@Preview(name = "S Servers G Amoled", widthDp = 400, heightDp = 860) @Composable fun S_Servers_G_Amoled() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, AppTheme.WHITE_SCREEN, amoled = true)
+@Preview(name = "S Conn G White", widthDp = 400, heightDp = 1000) @Composable fun S_Conn_G_White() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, AppTheme.WHITE_SCREEN, sub = SettingsSubscreen.CONNECTION)

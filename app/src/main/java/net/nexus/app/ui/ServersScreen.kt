@@ -123,16 +123,35 @@ fun ServersScreen(vm: MainViewModel) {
         ) {
             // Static header: a title that collapsed on scroll resized the grid every frame and could
             // flip back and forth at the threshold (the scroll stutter); the whole header stays put.
-            Text(
+            val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
+            if (glassStyle) Row(
+                // iOS: large leading title with the action button at the top right
+                Modifier.fillMaxWidth().padding(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                    color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
+                    modifier = Modifier.weight(1f).crumbly(),
+                )
+                if (providers.isNotEmpty()) Box(Modifier.crumbly()) {
+                    GlassPingButton(isPinging = pinging.isNotEmpty() || isPingCooldown, enabled = !isPingCooldown) {
+                        if (!isPingCooldown) {
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            vm.pingServers(allServers)
+                        }
+                    }
+                }
+            } else Text(
                 slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
                 color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
-                textAlign = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) TextAlign.Start else TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().crumbly()
-                    .then(if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) Modifier.padding(start = 4.dp) else Modifier),
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
             )
             if (providers.isNotEmpty()) {
-                val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
-                if (modern) Row(
+                if (glassStyle) GlassAutoRow(
+                    selected = settings.selectedServerId == Store.AUTO_SERVER_ID, best = bestServer,
+                    modifier = Modifier.crumbly(), onClick = { vm.select(Store.AUTO_SERVER_ID) },
+                ) else if (modern) Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +199,16 @@ fun ServersScreen(vm: MainViewModel) {
                         category = it
                     }
                 }
-                Box(Modifier.crumbly()) { if (modern) ModernCategoryGroup(category, pick) else CategoryTabs(category, pick) }
+                Box(Modifier.crumbly()) {
+                    when {
+                        // iOS segmented control
+                        glassStyle -> NxChoiceGroup(ServerCategory.entries, category, pick, height = 40.dp) { o, _ ->
+                            Text(stringResource(o.titleRes), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        modern -> ModernCategoryGroup(category, pick)
+                        else -> CategoryTabs(category, pick)
+                    }
+                }
             }
         }
 
@@ -195,7 +223,7 @@ fun ServersScreen(vm: MainViewModel) {
 
         LazyVerticalGrid(
             // 6 slots: a full row is 3 tiles of 2; a last row of 1 or 2 tiles stretches to fill it
-            columns = GridCells.Fixed(if (modern) 2 else 6),
+            columns = GridCells.Fixed(if (glassStyle) 1 else if (modern) 2 else 6),
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
@@ -214,13 +242,21 @@ fun ServersScreen(vm: MainViewModel) {
                 },
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 8.dp else 4.dp),
-            verticalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 8.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 0.dp else 4.dp),
         ) {
             if (regular.isNotEmpty()) {
                 item(key = "h_wifi", span = { GridItemSpan(maxLineSpan) }) {
                     GroupHeader(Icons.Filled.Wifi, R.string.wifi_category, Modifier.animateItem().padding(bottom = if (modern) 4.dp else 0.dp).crumbly())
                 }
-                if (modern) itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(if (regular.size % 2 == 1 && i == regular.lastIndex) 2 else 1) }) { i, s ->
+                if (glassStyle) itemsIndexed(regular, key = { _, it -> it.id }) { i, s ->
+                    GlassServerRow(
+                        if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        first = i == 0, last = i == regular.lastIndex, modifier = Modifier.animateItem().crumbly(),
+                    ) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.select(s.id)
+                    }
+                } else if (modern) itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(if (regular.size % 2 == 1 && i == regular.lastIndex) 2 else 1) }) { i, s ->
                     ModernServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = regular.size, tall = false, played = played,
@@ -243,7 +279,15 @@ fun ServersScreen(vm: MainViewModel) {
                 item(key = "h_wl", span = { GridItemSpan(maxLineSpan) }) {
                     GroupHeader(Icons.Filled.Shield, R.string.wl_bypass_category, Modifier.animateItem().padding(top = if (modern) 18.dp else 6.dp, bottom = if (modern) 4.dp else 0.dp).crumbly())
                 }
-                if (modern) itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(if (wl.size % 2 == 1 && i == wl.lastIndex) 2 else 1) }) { i, s ->
+                if (glassStyle) itemsIndexed(wl, key = { _, it -> it.id }) { i, s ->
+                    GlassServerRow(
+                        if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
+                        first = i == 0, last = i == wl.lastIndex, modifier = Modifier.animateItem().crumbly(),
+                    ) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.select(s.id)
+                    }
+                } else if (modern) itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(if (wl.size % 2 == 1 && i == wl.lastIndex) 2 else 1) }) { i, s ->
                     ModernServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = wl.size, tall = true, played = played,
@@ -283,6 +327,18 @@ private fun tileSpan(i: Int, n: Int): Int {
 @Composable
 internal fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, titleRes: Int, modifier: Modifier = Modifier) {
     val m3 = NX.style == DesignStyle.MATERIAL3
+    if (NX.style == DesignStyle.LIQUID_GLASS) {
+        // iOS section header: grey, no accent
+        Row(
+            modifier.fillMaxWidth().padding(start = 18.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, null, tint = Ios.secondary, modifier = Modifier.size(15.dp))
+            Text(stringResource(titleRes), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ios.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        return
+    }
     Row(
         modifier.fillMaxWidth().padding(start = if (m3) 16.dp else 6.dp, bottom = if (m3) 8.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,

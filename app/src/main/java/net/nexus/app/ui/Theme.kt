@@ -645,7 +645,8 @@ object NX {
         DesignStyle.LIQUID_GLASS -> Color.Transparent
     }
     /** Content on an accent-filled control (M3: onPrimary; other styles: white as before). */
-    val onAccent: Color get() = if (style == DesignStyle.MATERIAL3) md3.onPrimary else Color.White
+    // white text on a white accent (White theme) disappeared: light accents get near-black ink
+    val onAccent: Color get() = if (style == DesignStyle.MATERIAL3) md3.onPrimary else if (palette.accent.luminance() > 0.6f) Color(0xFF16161A) else Color.White
     val accentDim: Color get() = if (style == DesignStyle.MATERIAL3) md3.secondaryContainer else palette.accentDim
     val accentLight: Color get() = if (style == DesignStyle.MATERIAL3) md3.primary else palette.accentLight
     val text: Color get() = if (style == DesignStyle.MATERIAL3) md3.onSurface else palette.text

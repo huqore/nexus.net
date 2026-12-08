@@ -256,11 +256,7 @@ private fun MiniPowerButton(settings: Settings) {
                     ButtonShapes.path(path, m3Radii, center.x, center.y, r * 0.92f)
                     drawPath(path, tones.primary)
                 }
-                DesignStyle.LIQUID_GLASS -> {
-                    // round glass button: cell-grey face, specular rim
-                    drawCircle(Ios.fill, radius = r * 0.8f)
-                    drawCircle(Color.White.copy(alpha = if (light) 0.9f else 0.45f), radius = r * 0.8f, style = Stroke(1.dp.toPx()))
-                }
+                DesignStyle.LIQUID_GLASS -> drawGlassDrop(path, kind, r * 0.84f, light)
                 DesignStyle.FLUENT -> {
                     val rr = r * 0.86f
                     drawCircle(NX.accent.copy(alpha = 0.18f), radius = rr, style = Stroke(9.dp.toPx()))
@@ -422,11 +418,15 @@ private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect:
         PanelTitle(stringResource(R.string.sandbox_shape_title))
         if (style == DesignStyle.FLUENT) {
             Text(stringResource(R.string.sandbox_shape_fluent), fontSize = 13.sp, color = NX.muted2)
-        } else if (style == DesignStyle.LIQUID_GLASS) {
-            // 5.0: one round iOS glass button, no liquid drops to pick from
-            Text(stringResource(R.string.sandbox_shape_glass), fontSize = 13.sp, color = NX.muted2)
         } else {
-            run {
+            if (style == DesignStyle.LIQUID_GLASS) {
+                val current = DropKind.fromId(settings.glassButtonShape)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DropKind.entries.forEach { k ->
+                        DropCell(k, k == current, Modifier.weight(1f)) { onShape(k.id) }
+                    }
+                }
+            } else {
                 val current = ButtonShapes.pickable(settings.m3ButtonShape)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ButtonShapes.all.forEach { d -> ShapeCell(d.id, d.id == current, Modifier.weight(1f)) { onShape(d.id) } }

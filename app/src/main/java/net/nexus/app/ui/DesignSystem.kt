@@ -433,8 +433,8 @@ fun nxSwitchColors(fluentUncheckedTrack: Color): androidx.compose.material3.Swit
     DesignStyle.MATERIAL3 -> androidx.compose.material3.SwitchDefaults.colors()
     // iOS look for the stock switch where IosSwitch isn't used: green track, white knob, no outline
     DesignStyle.LIQUID_GLASS -> androidx.compose.material3.SwitchDefaults.colors(
-        checkedThumbColor = Color.White,
-        checkedTrackColor = Ios.green,
+        checkedThumbColor = Ios.on(NX.accent).let { if (it == Color.White) Color.White else Color(0xFF1C1C1E) },
+        checkedTrackColor = NX.accent,
         checkedBorderColor = Color.Transparent,
         uncheckedThumbColor = Color.White,
         uncheckedTrackColor = Ios.fill,
