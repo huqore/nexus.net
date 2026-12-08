@@ -288,18 +288,18 @@ private fun CasinoSection(vm: MainViewModel) {
                         color = androidx.compose.material3.LocalContentColor.current)
                 }
             }
-            // 4. pay table for the chosen stake: what three equal symbols give
+            // 4. pay table for the chosen stake: what three equal symbols give (same odds as lib/casino.ts on the server)
             Column(
                 Modifier.fillMaxWidth()
                     .then(if (fluent) Modifier.clip(RoundedCornerShape(18.dp)).background(NX.chip.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 10.dp) else Modifier.nxSegment()),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PayRow(4, AppLang.t("Джекпот", "Jackpot"), "+30 ${daysWord(30)}", "1%", NX.yellow)
-                PayRow(3, "x5", "+${stake * 4} ${daysWord(stake * 4)}", "1.8%", NX.green)
+                PayRow(4, AppLang.t("Джекпот", "Jackpot"), "+30 ${daysWord(30)}", "0.3%", NX.yellow)
+                PayRow(3, "x5", "+${stake * 4} ${daysWord(stake * 4)}", "3%", NX.green)
                 PayRow(2, "x3", "+${stake * 2} ${daysWord(stake * 2)}", "10%", NX.green)
-                PayRow(1, "x2", "+$stake ${daysWord(stake)}", "18%", NX.green)
-                PayRow(0, AppLang.t("Возврат", "Refund"), AppLang.t("ставка цела", "stake kept"), "15%", NX.text)
-                PayRow(-1, AppLang.t("Мимо", "Miss"), "−$stake ${daysWord(stake)}", "54%", NX.red)
+                PayRow(1, "x2", "+$stake ${daysWord(stake)}", "20%", NX.green)
+                PayRow(0, AppLang.t("Возврат", "Refund"), AppLang.t("ставка цела", "stake kept"), "16.7%", NX.text)
+                PayRow(-1, AppLang.t("Мимо", "Miss"), "−$stake ${daysWord(stake)}", "50%", NX.red)
             }
             Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
