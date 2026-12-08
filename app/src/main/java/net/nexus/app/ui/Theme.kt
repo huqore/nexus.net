@@ -619,12 +619,12 @@ object NX {
     val cardBorder: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.cardBorder
         DesignStyle.MATERIAL3 -> md3.outlineVariant
-        DesignStyle.LIQUID_GLASS -> Color.White.copy(alpha = if (isLightTheme) 0.7f else 0.16f)
+        DesignStyle.LIQUID_GLASS -> Ios.separator
     }
     val chip: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.chip
         DesignStyle.MATERIAL3 -> md3.surfaceContainerHigh
-        DesignStyle.LIQUID_GLASS -> Glass.fill(isLightTheme, 1)
+        DesignStyle.LIQUID_GLASS -> Ios.fill
     }
     val iconBtn: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.iconBtn
@@ -637,12 +637,12 @@ object NX {
     val selectedFill: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.accentDim
         DesignStyle.MATERIAL3 -> md3.secondaryContainer
-        DesignStyle.LIQUID_GLASS -> Color.White.copy(alpha = if (isLightTheme) 0.75f else 0.15f)
+        DesignStyle.LIQUID_GLASS -> Ios.fillStrong
     }
     val selectedBorder: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.accent.copy(alpha = 0.45f)
         DesignStyle.MATERIAL3 -> Color.Transparent
-        DesignStyle.LIQUID_GLASS -> Color.White.copy(alpha = if (isLightTheme) 0.9f else 0.38f)
+        DesignStyle.LIQUID_GLASS -> Color.Transparent
     }
     /** Content on an accent-filled control (M3: onPrimary; other styles: white as before). */
     val onAccent: Color get() = if (style == DesignStyle.MATERIAL3) md3.onPrimary else Color.White
@@ -651,13 +651,13 @@ object NX {
     val text: Color get() = if (style == DesignStyle.MATERIAL3) md3.onSurface else palette.text
     val muted: Color get() = when {
         style == DesignStyle.MATERIAL3 -> md3.onSurfaceVariant
-        // Over saturated glass the palette greys lose contrast; use translucent text colour instead.
-        style == DesignStyle.LIQUID_GLASS && !isLightTheme -> palette.text.copy(alpha = 0.66f)
+        // iOS secondaryLabel
+        style == DesignStyle.LIQUID_GLASS -> Ios.secondary
         else -> palette.muted
     }
     val muted2: Color get() = when {
         style == DesignStyle.MATERIAL3 -> md3.onSurfaceVariant
-        style == DesignStyle.LIQUID_GLASS && !isLightTheme -> palette.text.copy(alpha = 0.82f)
+        style == DesignStyle.LIQUID_GLASS && !isLightTheme -> palette.text.copy(alpha = 0.85f)
         else -> palette.muted2
     }
     val yellow: Color get() = palette.yellow
@@ -667,17 +667,17 @@ object NX {
     val btnGradTop: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.btnGradTop
         DesignStyle.MATERIAL3 -> md3.surfaceContainerHigh
-        DesignStyle.LIQUID_GLASS -> Glass.fill(isLightTheme, 3)
+        DesignStyle.LIQUID_GLASS -> Ios.fill
     }
     val btnGradBottom: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.btnGradBottom
         DesignStyle.MATERIAL3 -> md3.surfaceContainerHigh
-        DesignStyle.LIQUID_GLASS -> Glass.fill(isLightTheme, 0)
+        DesignStyle.LIQUID_GLASS -> Ios.fill
     }
     val sheetBg: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.sheetBg
         DesignStyle.MATERIAL3 -> md3.surfaceContainerLow
-        DesignStyle.LIQUID_GLASS -> palette.bg.copy(alpha = 0.74f)
+        DesignStyle.LIQUID_GLASS -> Ios.cell
     }
 }
 

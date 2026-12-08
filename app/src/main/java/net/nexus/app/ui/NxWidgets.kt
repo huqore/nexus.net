@@ -151,28 +151,16 @@ fun <T> NxChoiceGroup(
                     .fillMaxWidth()
                     .height(height)
                     .clip(cap)
-                    .background(Glass.fill(light, 1))
-                    .nxBorder(cap, 0.8.dp)
+                    // iOS 26 segmented control: tertiary-fill capsule track, a plain raised thumb
+                    .background(Ios.fill)
                     .drawBehind {
                         if (left.value.isNaN()) return@drawBehind
                         val pad = 4.dp.toPx()
                         val tl = Offset(left.value, pad)
                         val sz = Size((right.value - left.value).coerceAtLeast(1f), size.height - 2 * pad)
                         val cr = CornerRadius(sz.height / 2f)
-                        drawRoundRect(accent.copy(alpha = if (light) 0.30f else 0.38f), tl, sz, cr)
-                        drawRoundRect(Glass.fill(light, 3), tl, sz, cr)
-                        drawRoundRect(
-                            Brush.radialGradient(
-                                listOf(Color.White.copy(alpha = if (light) 0.5f else 0.22f), Color.Transparent),
-                                center = Offset(tl.x + sz.width * 0.3f, tl.y + sz.height * 0.2f), radius = sz.width * 0.6f,
-                            ), tl, sz, cr,
-                        )
-                        drawRoundRect(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = if (light) 0.95f else 0.55f), Color.White.copy(alpha = 0.08f)),
-                                startY = tl.y, endY = tl.y + sz.height,
-                            ), tl, sz, cr, style = Stroke(1.dp.toPx()),
-                        )
+                        drawRoundRect(Color.Black.copy(alpha = if (light) 0.08f else 0.2f), tl + Offset(0f, 1.dp.toPx()), sz, cr)
+                        drawRoundRect(if (light) Color.White else Ios.fillStrong, tl, sz, cr)
                     }
                     .padding(4.dp),
             ) {
@@ -185,7 +173,6 @@ fun <T> NxChoiceGroup(
                             .height(height)
                             .onGloballyPositioned { bounds[i] = it.boundsInParent() }
                             .clip(cap)
-                            .liquidJelly(0.6f)
                             .selectable(
                                 selected = sel, enabled = on, role = Role.RadioButton,
                                 interactionSource = remember { MutableInteractionSource() }, indication = null,

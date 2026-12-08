@@ -367,6 +367,7 @@
     <string name="sandbox_nav_compact_sub">Только иконки, подпись всплывает при нажатии</string>
     <string name="sandbox_shape_title">Форма кнопки</string>
     <string name="sandbox_shape_fluent">Во Fluent кнопка всегда классическая круглая</string>
+    <string name="sandbox_shape_glass">В Liquid Glass одна круглая стеклянная кнопка, как в iOS</string>
     <string name="sandbox_shape_drop">Жидкая капля</string>
     <string name="sandbox_effect_title">Эффект нажатия</string>
     <string name="sandbox_effect_m3">Всплеск фигур Material в цветах темы</string>

@@ -65,6 +65,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.Orientation
@@ -241,8 +242,8 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
 
         // Liquid Glass drop: drawn ABOVE the whole screen (a slot holds its place in the column) and
         // refracts the recorded column, so the status text and timer bend under it when it stretches.
-        val dropOnTop = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS && LiquidBackdrop.supported &&
-            settings.appTheme != AppTheme.SECRET_RGB
+        // (retired in 5.0: Liquid Glass now uses a round iOS glass button, see GlassPowerButton)
+        val dropOnTop = false
         var slotPos by remember { mutableStateOf(Offset.Zero) }
         Column(
             Modifier.fillMaxSize()
@@ -459,12 +460,9 @@ internal fun PowerButton(
         label = "iconScale"
     )
 
-    // Liquid Glass on Android 13+: the button is a drop of liquid glass (LiquidDropButton.kt)
-    if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS && LiquidBackdrop.supported && !isSecretRgb) {
-        LiquidDropButton(
-            status = status, buttonSize = buttonSize, iconTint = iconTint, pressEffect = pressEffect,
-            kind = DropKind.fromId(glassShape), onClick = userClick,
-        )
+    // Liquid Glass: a round iOS 26 glass button (the old liquid drop is retired)
+    if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS && !isSecretRgb) {
+        GlassPowerButton(status, buttonSize, iconTint, fx, interactionSource, angle, onClick)
         return
     }
 
@@ -600,6 +598,105 @@ internal fun PowerButton(
                     .size(86.dp)
                     .scale(iconScale),
             )
+        }
+    }
+}
+
+/**
+ * Liquid Glass power button, the iOS 26 way: a round button of regular glass (blurred, lightly
+ * lensed backdrop, specular rim) floating over the home screen. Connected, it turns into
+ * "prominent" glass tinted with the theme accent; connecting draws a thin activity arc around it.
+ * Held, it swells a little and lights up under the finger (interactive glass), then springs back.
+ */
+@Composable
+private fun GlassPowerButton(
+    status: VpnStatus,
+    buttonSize: androidx.compose.ui.unit.Dp,
+    iconTint: Color,
+    fx: PressFxTrigger,
+    interaction: MutableInteractionSource,
+    angle: Float,
+    onClick: () -> Unit,
+) {
+    val connected = status == VpnStatus.CONNECTED
+    val connecting = status == VpnStatus.CONNECTING
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 1.06f else 1f, spring(dampingRatio = 0.5f, stiffness = 380f), label = "glassBtnScale")
+    val glow by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 120 else 420), label = "glassBtnGlow")
+    val prominent by animateFloatAsState(if (connected) 1f else 0f, tween(450), label = "glassBtnTint")
+    val tint by animateColorAsState(
+        when (status) {
+            VpnStatus.CONNECTING -> NX.yellow
+            VpnStatus.ERROR -> NX.red
+            else -> NX.accent
+        }, tween(400), label = "glassBtnTintColor",
+    )
+    val extraTint = when (status) { VpnStatus.CONNECTING -> 0.14f; VpnStatus.ERROR -> 0.2f; else -> 0f }
+    val tintAlpha by animateFloatAsState(extraTint, tween(400), label = "glassBtnExtraTint")
+    val light = NX.isLightTheme
+    val face = buttonSize * 0.74f
+    Box(Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
+        PressFxLayer(fx, PressFxKind.RING, listOf(NX.accent))
+        Canvas(Modifier.fillMaxSize()) {
+            val fr = face.toPx() / 2f
+            if (prominent > 0.01f) drawCircle(
+                Brush.radialGradient(listOf(tint.copy(alpha = 0.30f * prominent), Color.Transparent), radius = fr * 1.5f),
+                radius = fr * 1.5f,
+            )
+            if (connecting) {
+                val r = fr + 14.dp.toPx()
+                drawCircle(tint.copy(alpha = 0.16f), radius = r, style = Stroke(3.dp.toPx()))
+                rotate(angle) {
+                    drawArc(
+                        tint, startAngle = 0f, sweepAngle = 80f, useCenter = false,
+                        topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2),
+                        style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier
+                .size(face)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .shadow(if (light) 14.dp else 20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+                .then(
+                    if (LiquidBackdrop.supported) Modifier.liquidGlass(CircleShape, GlassSpec.Button)
+                    else Modifier.clip(CircleShape).background(Ios.fill)
+                )
+                .drawWithContent {
+                    val r = size.minDimension / 2f
+                    // prominent (tinted) glass when connected, a faint status tint otherwise
+                    drawCircle(tint.copy(alpha = 0.66f * prominent + tintAlpha))
+                    // soft sheen across the top
+                    drawCircle(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = if (light) 0.45f else 0.18f),
+                            0.45f to Color.Transparent,
+                        ),
+                        radius = r * 0.96f,
+                    )
+                    // interactive glass: lights up while held
+                    if (glow > 0.01f) drawCircle(
+                        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f * glow), Color.Transparent), radius = r),
+                    )
+                    // specular rim: bright top-left, faint return bottom-right
+                    drawCircle(
+                        Brush.linearGradient(
+                            0f to Color.White.copy(alpha = if (light) 0.95f else 0.6f),
+                            0.45f to Color.White.copy(alpha = 0.06f),
+                            1f to Color.White.copy(alpha = if (light) 0.6f else 0.28f),
+                            start = Offset.Zero, end = Offset(size.width, size.height),
+                        ),
+                        radius = r - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx()),
+                    )
+                    drawContent()
+                }
+                .clip(CircleShape)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.PowerSettingsNew, null, tint = iconTint, modifier = Modifier.size(face * 0.42f))
         }
     }
 }
@@ -771,7 +868,7 @@ private fun ServerCard(
     val shape = when {
         NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS -> RoundedCornerShape(percent = 50)
         m3 -> m3PressShape(M3Corners(28f, 28f, 8f, 8f), isPressed)
-        else -> RoundedCornerShape(22.dp)
+        else -> nxCardShape(22.dp)
     }
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && !m3) 0.97f else 1f,
@@ -782,7 +879,6 @@ private fun ServerCard(
     Row(
         Modifier
             .fillMaxWidth()
-            .liquidJelly()
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -854,7 +950,7 @@ private fun InfoTile(
     val shape = when {
         NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS -> RoundedCornerShape(36.dp)
         m3 -> m3PressShape(m3Corners, isPressed)
-        else -> RoundedCornerShape(22.dp)
+        else -> nxCardShape(22.dp)
     }
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && !m3) 0.96f else 1f,
@@ -864,7 +960,6 @@ private fun InfoTile(
 
     Row(
         modifier
-            .liquidJelly()
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale

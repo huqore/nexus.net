@@ -368,6 +368,7 @@
     <string name="sandbox_nav_compact_sub">Icons only, the label pops up on tap</string>
     <string name="sandbox_shape_title">Button shape</string>
     <string name="sandbox_shape_fluent">Fluent keeps the classic round button</string>
+    <string name="sandbox_shape_glass">Liquid Glass has one round glass button, like iOS</string>
     <string name="sandbox_shape_drop">Liquid drop</string>
     <string name="sandbox_effect_title">Press effect</string>
     <string name="sandbox_effect_m3">A burst of Material shapes in theme colours</string>

@@ -22,7 +22,7 @@ object ButtonShapes {
     const val DROP = "drop"
     const val LIVE = "live"
     /** What the live shape morphs through, one after another. */
-    val LIVE_CYCLE = listOf("cookie12", "sunny", "clover8", "cookie6", "flower", "soft_burst", "cookie4", "clover4", "cookie9", "squircle")
+    val LIVE_CYCLE = listOf("cookie12", "cookie9", "cookie6", "cookie4") // owner: the live button morphs only through the cookies offered in the picker
 
     class Def(val id: String, val ru: String, val en: String, val smooth: Int = 0, val fn: (Float) -> Float)
 

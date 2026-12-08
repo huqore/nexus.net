@@ -300,11 +300,18 @@ fun Md3Tones.toColorScheme(): ColorScheme = if (isLight) lightColorScheme(
     outline = outline, outlineVariant = outlineVariant,
 )
 
-/** Liquid Glass fills: translucent white on dark themes, frosted white on light ones. */
+/**
+ * Liquid Glass content fills. Since 5.0 (Apple HIG: no glass in the content layer) these are the
+ * solid iOS system surfaces: 0-1 = cell, 2 = tertiary fill, 3 = systemGray4 (selected / held).
+ * [light] is kept for the call sites; the colours follow the active palette ([Ios]).
+ */
 internal object Glass {
-    // Clear glass: barely tinted, the background must stay visible (iOS Liquid Glass, not frosted).
-    fun fill(light: Boolean, level: Int): Color = if (light) Color.White.copy(alpha = 0.16f + level * 0.06f)
-    else Color.White.copy(alpha = 0.018f + level * 0.014f)
+    @Suppress("UNUSED_PARAMETER")
+    fun fill(light: Boolean, level: Int): Color = when (level) {
+        0, 1 -> Ios.cell
+        2 -> Ios.fill
+        else -> Ios.fillStrong
+    }
 
     /** Specular rim: bright where light hits (top-left), fading, with a faint return at bottom-right. */
     fun rim(light: Boolean): Brush = Brush.linearGradient(
@@ -371,14 +378,19 @@ fun Modifier.glassBlur(): Modifier {
  */
 fun Modifier.nxBorder(shape: Shape, width: Dp = 1.dp, color: Color = NX.cardBorder): Modifier = when (NX.style) {
     // meme slop design: the obligatory violet-pink-blue gradient outline on every card
-    DesignStyle.FLUENT -> if (Memes.slop) this.border(width.coerceAtLeast(1.5.dp), SlopBrush, shape) else this.border(width, color, shape)
+    DesignStyle.FLUENT -> when {
+        Memes.slop -> this.border(width.coerceAtLeast(1.5.dp), SlopBrush, shape)
+        // Fluent 2: neutral elevation stroke; an explicit colour (selection, accent) is kept as asked
+        color == NX.cardBorder -> this.border(width, Fluent.stroke, shape)
+        else -> this.border(width, color, shape)
+    }
     // Material You: same geometry as Fluent; 1dp outlineVariant contour on tonal containers.
     DesignStyle.MATERIAL3 -> this.border(width, NX.md3.outlineVariant, shape)
     // Liquid Glass: real refracting glass on Android 13+ (LiquidGlassEngine.kt); older Android
     // keeps the drawn layers (LiquidGlass.kt). Speculars follow device tilt either way.
-    DesignStyle.LIQUID_GLASS ->
-        if (LiquidBackdrop.supported) this.liquidGlass(shape, GlassSpec.Card)
-        else this.liquidGlassLayers(shape, width, NX.isLightTheme)
+    // Liquid Glass: content cards are plain iOS cells, no outline and no glass (Apple HIG: glass
+    // only for the floating navigation/control layer).
+    DesignStyle.LIQUID_GLASS -> this
 }
 
 /**
@@ -387,63 +399,12 @@ fun Modifier.nxBorder(shape: Shape, width: Dp = 1.dp, color: Color = NX.cardBord
  */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
-    val p = NX.palette
-    val h = hueOf(p.accent)
+    // iOS: a plain systemGroupedBackground. No drifting colour fields: content stays the focus and
+    // the floating glass (tab bar, power button) refracts whatever scrolls under it.
     val light = NX.isLightTheme
-    // The colour fields drift once per 40 s. Real glass re-renders on every backdrop frame, so the
-    // phase is stepped at ~15 fps (indistinguishable at this speed) instead of 60-120 fps.
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = System.nanoTime()
-        while (true) {
-            // withFrameNanos suspends while no frames are drawn (app in background / screen off),
-            // so this never wakes the CPU when nobody can see it.
-            val now = androidx.compose.runtime.withFrameNanos { it }
-            val sec = (now - start) / 1_000_000_000.0
-            // seconds, not a 40 s loop: the light below wanders without ever repeating
-            t = (sec % 100000.0).toFloat()
-            kotlinx.coroutines.delay(66)
-        }
-    }
-    // Darker, calmer field built ONLY from the theme accent (two depths of it), so the colour
-    // source is obvious: blue theme -> blue glow, red -> red, etc.
-    val a = if (light) 0.40f else 0.42f
-    val blobs = remember(p, light) {
-        listOf(
-            Triple(p.accent.copy(alpha = a), Offset(0.18f, 0.10f), 0.62f),
-            Triple(p.accent.copy(alpha = a * 0.55f), Offset(0.90f, 0.42f), 0.55f),
-            Triple(p.accentDim.copy(alpha = if (light) 0.35f else 0.9f), Offset(0.25f, 0.80f), 0.70f),
-        )
-    }
-    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(if (light) p.bg else if (p.bg.luminance() < 0.0005f) Color.Black else hsv(h, 0.40f, 0.035f))
-        blobs.forEachIndexed { i, (color, base, rr) ->
-            // Each light drifts across the whole screen — top, bottom, left, right — on a sum of
-            // slow sines with unrelated periods, so its path looks random and never loops visibly.
-            val p1 = 0.031f + i * 0.007f; val p2 = 0.047f - i * 0.005f; val p3 = 0.019f + i * 0.011f
-            val wx = 0.5f + 0.30f * sin(t * p1 + i * 2.1f) + 0.14f * sin(t * p2 * 1.7f + i * 0.7f) + 0.06f * cos(t * p3 * 2.3f)
-            val wy = 0.5f + 0.32f * cos(t * p2 + i * 1.3f) + 0.12f * sin(t * p3 * 1.9f + i * 2.9f) + 0.06f * sin(t * p1 * 2.7f)
-            // stay near the blob's home a little so the screen never goes fully dark on one side
-            val cx = (base.x * 0.25f + wx * 0.75f) * size.width
-            val cy = (base.y * 0.25f + wy * 0.75f) * size.height
-            val radius = rr * size.maxDimension * 0.62f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(color, color.copy(alpha = color.alpha * 0.35f), Color.Transparent),
-                    center = Offset(cx, cy), radius = radius,
-                ),
-                radius = radius, center = Offset(cx, cy),
-            )
-        }
-        if (!light) {
-            // Veil keeps white text readable over saturated colour.
-            // Real glass needs colour behind it to refract: a lighter veil on Android 13+.
-            drawRect(Color.Black.copy(alpha = if (LiquidBackdrop.supported) 0.38f else 0.48f))
-        }
-    }
-    // Inside the recorded backdrop, so the glass refracts the stars as well
-    if (stars && !light) StarField(level = StarPrefs.level, shooting = StarPrefs.shooting)
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize().background(Ios.background)) {
+        // Inside the recorded backdrop, so the glass refracts the stars as well
+        if (stars && !light) StarField(level = StarPrefs.level, shooting = StarPrefs.shooting)
     }
 }
 
@@ -451,14 +412,14 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
  * Corner shape for a card/container in the current style.
  * Material 3: "medium" corner radius (12dp), the spec default for cards.
  * Liquid Glass: slightly softer than Fluent (closer to iOS continuous corners).
- * Fluent: unchanged.
+ * Fluent: Fluent 2 / Windows 11 cards, 8 dp at most.
  */
 fun nxCardShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShape =
     androidx.compose.foundation.shape.RoundedCornerShape(
         when (NX.style) {
             DesignStyle.MATERIAL3 -> fluent
-            DesignStyle.LIQUID_GLASS -> fluent + 14.dp // bubbles, not Fluent cards
-            DesignStyle.FLUENT -> fluent
+            DesignStyle.LIQUID_GLASS -> fluent + 8.dp // iOS 26 rounder cells
+            DesignStyle.FLUENT -> if (Memes.slop) fluent else minOf(fluent, 8.dp)
         }
     )
 
@@ -470,13 +431,14 @@ fun nxCardShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShap
 @Composable
 fun nxSwitchColors(fluentUncheckedTrack: Color): androidx.compose.material3.SwitchColors = when (NX.style) {
     DesignStyle.MATERIAL3 -> androidx.compose.material3.SwitchDefaults.colors()
+    // iOS look for the stock switch where IosSwitch isn't used: green track, white knob, no outline
     DesignStyle.LIQUID_GLASS -> androidx.compose.material3.SwitchDefaults.colors(
         checkedThumbColor = Color.White,
-        checkedTrackColor = NX.accent.copy(alpha = 0.85f),
-        checkedBorderColor = Color.White.copy(alpha = 0.35f),
-        uncheckedThumbColor = Color.White.copy(alpha = if (NX.isLightTheme) 1f else 0.75f),
-        uncheckedTrackColor = Glass.fill(NX.isLightTheme, 2),
-        uncheckedBorderColor = Color.White.copy(alpha = if (NX.isLightTheme) 0.9f else 0.25f),
+        checkedTrackColor = Ios.green,
+        checkedBorderColor = Color.Transparent,
+        uncheckedThumbColor = Color.White,
+        uncheckedTrackColor = Ios.fill,
+        uncheckedBorderColor = Color.Transparent,
     )
     DesignStyle.FLUENT -> androidx.compose.material3.SwitchDefaults.colors(
         checkedThumbColor = Color.White,
@@ -497,10 +459,11 @@ fun Modifier.nxDialogSurface(shape: Shape): Modifier = when (NX.style) {
         val s = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
         this.clip(s).background(NX.md3.surfaceContainerHigh)
     }
-    DesignStyle.LIQUID_GLASS -> this.clip(shape)
-        .background(NX.palette.bg.copy(alpha = if (NX.isLightTheme) 0.90f else 0.86f))
-        .background(Glass.fill(NX.isLightTheme, 1))
-        .nxBorder(shape)
+    // iOS alert/sheet: an elevated solid surface with large continuous corners
+    DesignStyle.LIQUID_GLASS -> {
+        val s = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
+        this.clip(s).background(if (NX.isLightTheme) Color.White else Ios.fill)
+    }
     DesignStyle.FLUENT -> this.clip(shape).background(NX.card).nxBorder(shape)
 }
 
@@ -508,7 +471,11 @@ fun Modifier.nxDialogSurface(shape: Shape): Modifier = when (NX.style) {
 val LocalSegmentedList = staticCompositionLocalOf { false }
 
 /** Gap between list rows: 2dp segments in M3 Expressive, the classic spacing elsewhere. */
-fun nxListGap(fluent: Dp): Dp = if (NX.style == DesignStyle.MATERIAL3) 2.dp else fluent
+fun nxListGap(fluent: Dp): Dp = when (NX.style) {
+    DesignStyle.MATERIAL3 -> 2.dp
+    DesignStyle.LIQUID_GLASS -> 0.dp // iOS grouped rows touch, a hairline between them
+    else -> fluent
+}
 
 /**
  * M3 Expressive segmented list item container: 4dp inner corners (the group clip gives the
@@ -543,7 +510,8 @@ fun Modifier.m3Segment(
 
 /** Button shape: M3 Expressive buttons are fully rounded pills; other styles keep their radius. */
 fun nxButtonShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShape =
-    androidx.compose.foundation.shape.RoundedCornerShape(fluent)
+    // Fluent 2 controls: 4-6 dp corners
+    androidx.compose.foundation.shape.RoundedCornerShape(if (NX.style == DesignStyle.FLUENT && !Memes.slop) minOf(fluent, 6.dp) else fluent)
 
 /**
  * Soft fade of scrolling content where it slides under a pinned header. [amount] 0..1 (animate it

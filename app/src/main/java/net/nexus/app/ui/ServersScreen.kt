@@ -126,7 +126,9 @@ fun ServersScreen(vm: MainViewModel) {
             Text(
                 slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
                 color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
+                textAlign = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) TextAlign.Start else TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().crumbly()
+                    .then(if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) Modifier.padding(start = 4.dp) else Modifier),
             )
             if (providers.isNotEmpty()) {
                 val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()

@@ -82,6 +82,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -334,8 +335,10 @@ private fun MainSettingsList(
     Text(
         slopify(stringResource(R.string.settings_title), "⚙️"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
         style = slopHeadline(),
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+        // Liquid Glass: an iOS large title, leading-aligned
+        textAlign = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)
+            .then(if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) Modifier.padding(horizontal = 20.dp) else Modifier),
     )
     LazyColumn(
         state = listState,
@@ -1316,7 +1319,7 @@ private fun AppearanceSettingsScreen(
                                 }
                             }
                         }
-                        // Custom theme: M3 living cookie, glass drop, Fluent plain button
+                        // Custom theme: M3 living cookie, glass grey capsule, Fluent plain button
                         CustomThemeCookie(
                             selected = settings.appTheme == AppTheme.CUSTOM,
                             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp),
@@ -1396,7 +1399,6 @@ private fun IconTile(icon: AppIcon, selected: Boolean, modifier: Modifier, onCli
     )
     Column(
         modifier
-            .liquidJelly()
             .clip(RoundedCornerShape(18.dp))
             .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
             .padding(vertical = 6.dp),
@@ -1428,6 +1430,27 @@ private fun IconTile(icon: AppIcon, selected: Boolean, modifier: Modifier, onCli
 
 @Composable
 internal fun SubscreenHeader(title: String, onBack: () -> Unit) {
+    if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
+        // iOS 26: a round back button, then the large bold title
+        Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(Ios.fill).clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.back),
+                    tint = Ios.label, modifier = Modifier.size(30.dp),
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = slopify(title, "✨"), fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                color = Ios.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+        return
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1514,34 +1537,31 @@ internal fun Section(
     }
     val glass = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS
     if (glass) {
-        // Liquid Glass: no Fluent card around everything. The header floats above, rows are their
-        // own glass capsules floating over the backdrop; free content sits in one big glass slab.
+        // Liquid Glass = iOS inset grouped list: a grey sentence-case header, then one solid card;
+        // segmented rows share it with hairlines between them (no glass in the content layer).
         Column(Modifier.fillMaxWidth()) {
             if (title != null) Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
-                    color = NX.accentLight, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                    text = title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = Ios.secondary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 headerAction?.invoke()
             }
             if (segmented) {
-                Column(Modifier.fillMaxWidth()) { content() }
+                IosGroup { content() }
             } else {
-                val slab = RoundedCornerShape(32.dp)
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .liquidJelly(0.2f)
-                        .clip(slab)
-                        .background(Glass.fill(NX.isLightTheme, 1))
-                        .nxBorder(slab)
+                        .clip(RoundedCornerShape(Ios.groupRadius))
+                        .background(Ios.cell)
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) { content() }
             }
         }
@@ -1581,6 +1601,31 @@ internal fun Section(
 
 @Composable
 private fun RadioRow(selected: Boolean, label: String, onClick: () -> Unit) {
+    if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
+        // iOS selection list: plain row, accent checkmark on the right
+        val src = remember { MutableInteractionSource() }
+        val check by animateFloatAsState(if (selected) 1f else 0f, tween(160), label = "iosCheck")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .iosSeparator()
+                .iosPressHighlight(src)
+                .clickable(interactionSource = src, indication = null, onClick = onClick)
+                .heightIn(min = 50.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                label, fontSize = 16.sp, color = Ios.label, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.Filled.Check, null, tint = NX.accent,
+                modifier = Modifier.size(20.dp).graphicsLayer { alpha = check; scaleX = 0.7f + 0.3f * check; scaleY = 0.7f + 0.3f * check },
+            )
+        }
+        return
+    }
     val pill = LocalGlassPill.current
     val segmentedM3 = LocalSegmentedList.current && NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
     val interactionSource = remember { MutableInteractionSource() }
@@ -1609,8 +1654,9 @@ private fun RadioRow(selected: Boolean, label: String, onClick: () -> Unit) {
                     .background(if (selected && pill == null) Glass.fill(NX.isLightTheme, 3) else Color.Transparent)
                     .then(if (selected && pill == null) Modifier.nxBorder(RoundedCornerShape(percent = 50), 0.8.dp) else Modifier)
                 else Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(if (selected) NX.chip else Color.Transparent)
+                    .then(if (NX.style == net.nexus.app.data.DesignStyle.FLUENT) Modifier.fluentSelectionBar(selected) else Modifier)
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -1656,9 +1702,7 @@ internal fun Modifier.nxSegment(): Modifier = when {
     NX.style == net.nexus.app.data.DesignStyle.MATERIAL3 && LocalSegmentedList.current ->
         this.m3Segment().padding(horizontal = 16.dp, vertical = 14.dp)
     NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS -> this
-        .clip(RoundedCornerShape(24.dp))
-        .background(Glass.fill(NX.isLightTheme, 1))
-        .nxBorder(RoundedCornerShape(24.dp), 0.8.dp)
+        .iosSeparator()
         .padding(horizontal = 16.dp, vertical = 12.dp)
     else -> this
 }
@@ -1689,18 +1733,38 @@ internal fun SwitchRow(
         if (restyles) ThemeTransition.anchorNextAt(switchAt[0])
         onChange(v)
     }
+    if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
+        // iOS settings row: title + grey footnote, the iOS switch on the right
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .iosSeparator()
+                .toggleable(
+                    value = checked, interactionSource = src, indication = null,
+                    role = androidx.compose.ui.semantics.Role.Switch, onValueChange = toggle,
+                )
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, fontSize = 16.sp, color = Ios.label, maxLines = 2, lineHeight = 21.sp)
+                if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(subtitle, fontSize = 13.sp, color = Ios.secondary, lineHeight = 17.sp)
+                }
+            }
+            IosSwitch(
+                checked, src,
+                modifier = if (restyles) Modifier.onGloballyPositioned { switchAt[0] = it } else Modifier,
+            )
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .then(if (seg) Modifier.m3Segment(interaction = src).heightIn(min = 64.dp) else Modifier)
-            .then(
-                if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) Modifier
-                    .liquidJelly(0.4f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Glass.fill(NX.isLightTheme, 1))
-                    .nxBorder(RoundedCornerShape(24.dp), 0.8.dp)
-                else Modifier
-            )
             .toggleable(
                 value = checked,
                 interactionSource = src,
@@ -1727,7 +1791,10 @@ internal fun SwitchRow(
                 )
             }
         }
-        Switch(
+        if (NX.style == net.nexus.app.data.DesignStyle.FLUENT && !net.nexus.app.ui.Memes.slop) FluentSwitch(
+            checked, src,
+            modifier = if (restyles) Modifier.onGloballyPositioned { switchAt[0] = it } else Modifier,
+        ) else Switch(
             checked = checked, onCheckedChange = null, colors = nxSwitchColors(NX.cardBorder), interactionSource = src,
             modifier = if (restyles) Modifier.onGloballyPositioned { switchAt[0] = it } else Modifier,
         )
@@ -1741,6 +1808,35 @@ internal fun LinkRow(
     subtitle: String,
     onClick: () -> Unit,
 ) {
+    if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
+        // iOS settings row: icon tile, title, grey detail, chevron; the cell greys while held
+        val src = remember { MutableInteractionSource() }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .iosSeparator(inset = 58.dp)
+                .iosPressHighlight(src)
+                .clickable(interactionSource = src, indication = null, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IosIconTile(icon)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 16.sp, color = Ios.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) Text(
+                    subtitle, fontSize = 13.sp, color = Ios.secondary, lineHeight = 17.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                tint = Ios.secondary.copy(alpha = 0.55f), modifier = Modifier.size(22.dp),
+            )
+        }
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -1763,14 +1859,11 @@ internal fun LinkRow(
                     net.nexus.app.data.DesignStyle.MATERIAL3 ->
                         if (LocalSegmentedList.current) Modifier.m3Segment(interaction = interactionSource).heightIn(min = 64.dp)
                         else Modifier.clip(RoundedCornerShape(14.dp)).background(NX.cardBorder.copy(alpha = 0.25f))
-                    net.nexus.app.data.DesignStyle.LIQUID_GLASS -> Modifier
-                        .liquidJelly()
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(Glass.fill(NX.isLightTheme, 1))
-                        .nxBorder(RoundedCornerShape(percent = 50), 0.8.dp)
+                    // Fluent 2 settings card row: 6 dp corners, subtle fill, elevation stroke
                     else -> Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(NX.cardBorder.copy(alpha = 0.25f))
+                        .nxBorder(RoundedCornerShape(6.dp))
                 }
             )
             .clickable(
@@ -1786,7 +1879,7 @@ internal fun LinkRow(
         if (NX.style == net.nexus.app.data.DesignStyle.FLUENT) Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(NX.iconBtn),
             contentAlignment = Alignment.Center,
         ) {
@@ -2018,10 +2111,29 @@ private fun ColorCircle(color: Color, borderColor: Color? = null, size: androidx
     )
 }
 
-/** Custom-theme entry: M3 a spinning, morphing cookie; glass a wobbling drop; Fluent a plain button. */
+/** Custom-theme entry: M3 a spinning, morphing cookie; glass an iOS grey capsule; Fluent a plain button. */
 @Composable
 private fun CustomThemeCookie(selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val glass = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS
+    if (glass) {
+        // iOS grey capsule button with an accent label (no wobbling drop)
+        val src = remember { MutableInteractionSource() }
+        val pressed by src.collectIsPressedAsState()
+        Row(
+            modifier
+                .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
+                .clip(RoundedCornerShape(percent = 50))
+                .background(if (selected) NX.accent.copy(alpha = 0.22f) else Ios.fill)
+                .clickable(interactionSource = src, indication = null, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = NX.accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.custom_theme_title), color = NX.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
     if (NX.style == net.nexus.app.data.DesignStyle.FLUENT) {
         val shape = RoundedCornerShape(10.dp)
         Row(
@@ -2095,10 +2207,7 @@ private fun CustomThemeCookie(selected: Boolean, modifier: Modifier = Modifier, 
 @Composable
 private fun Modifier.themeGridContainer(): Modifier = when (NX.style) {
     net.nexus.app.data.DesignStyle.MATERIAL3 -> this.m3Segment().padding(10.dp)
-    net.nexus.app.data.DesignStyle.LIQUID_GLASS -> {
-        val slab = RoundedCornerShape(30.dp)
-        this.clip(slab).background(Glass.fill(NX.isLightTheme, 1)).nxBorder(slab).padding(10.dp)
-    }
+    net.nexus.app.data.DesignStyle.LIQUID_GLASS -> this.iosSeparator().padding(12.dp)
     else -> this.padding(top = 4.dp)
 }
 
@@ -2133,15 +2242,14 @@ private fun ThemeCube(
 
     Box(
         modifier = modifier
-            .liquidJelly()
             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .border(2.dp, ring, shape)
             .padding(3.dp)
             .aspectRatio(0.92f)
             .clip(shape)
             .background(palette.bg)
-            // glass: a lit rim, not a refracting shader per tile (12 shaders on one screen cost frames)
-            .border(if (glassCube) 0.8.dp else 1.dp, if (glassCube) Color.White.copy(alpha = 0.28f) else palette.cardBorder.copy(alpha = 0.7f), shape)
+            // glass: a hairline, like an iOS thumbnail
+            .border(if (glassCube) 0.8.dp else 1.dp, if (glassCube) palette.text.copy(alpha = 0.14f) else palette.cardBorder.copy(alpha = 0.7f), shape)
             .clickable(interactionSource = interactionSource, indication = nxIndication(), onClick = onClick),
     ) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {

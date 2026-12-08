@@ -568,7 +568,7 @@ fun FloatingNavBar(
     // "Live" bar: switching regular <-> compact morphs it (narrower island, labels fold away)
     // instead of jumping; cp = 0 regular, 1 compact.
     val cp by animateFloatAsState(if (compact) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = 300f), label = "navCompact")
-    val padV = androidx.compose.ui.unit.lerp(if (glass) 7.dp else 10.dp, 8.dp, cp)
+    val padV = androidx.compose.ui.unit.lerp(if (glass) 7.dp else 10.dp, 9.dp, cp)
     val light = NX.isLightTheme
     val pillColor = when {
         m3 -> NX.md3.secondaryContainer
@@ -646,7 +646,7 @@ fun FloatingNavBar(
         NavItem(Tab.SETTINGS, Icons.Filled.Settings, R.string.tab_settings, highlighted, onSelect, cp)
     }
     // Floating docks get narrower in compact mode (an island, not a full-width bar)
-    val dockSide = 44.dp * cp
+    val dockSide = 36.dp * cp
     LaunchedEffect(pressed) {
         longHold = false
         if (pressed) { kotlinx.coroutines.delay(320); longHold = true }
@@ -835,7 +835,7 @@ private fun RowScope.NavItem(
                 indication = null,
                 onClick = { onSelect(tab) }
             )
-            .padding(vertical = androidx.compose.ui.unit.lerp(6.dp, 8.dp, cp)),
+            .padding(vertical = androidx.compose.ui.unit.lerp(6.dp, 9.dp, cp)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // The selection pill is drawn by the bar (one sliding indicator), not per item.
@@ -844,7 +844,7 @@ private fun RowScope.NavItem(
                 icon, stringResource(label),
                 tint = iconColor,
                 modifier = Modifier
-                    .size(androidx.compose.ui.unit.lerp(26.dp, 27.dp, cp))
+                    .size(androidx.compose.ui.unit.lerp(26.dp, 28.dp, cp))
                     .scale(iconScale)
             )
         }

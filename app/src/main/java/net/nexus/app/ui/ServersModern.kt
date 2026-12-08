@@ -63,7 +63,7 @@ import net.nexus.app.data.Server
  * Servers tab for Material 3 and Liquid Glass (agreed on the HTML prototype): a wide Auto card with
  * a square ping button, a connected button group for the categories, and a 2-column grid. In M3
  * the grid is a segmented group like the home screen cards (4 dp apart, big outer corners, small
- * inner ones); in Liquid Glass the tiles are separate glass capsules 8 dp apart.
+ * inner ones); in Liquid Glass the tiles are separate iOS cells 8 dp apart.
  *
  * Motion is springs only: shape changes (selection, corners, flag) use one spring, a press squeezes
  * in quickly and springs back, tiles pop in one after another when the tab opens or the category
@@ -109,7 +109,6 @@ fun ModernAutoCard(modifier: Modifier, selected: Boolean, best: Server?, onClick
     val fg = if (glass) NX.text else if (selected) md.onPrimaryContainer else md.onSurface
     Row(
         modifier.height(72.dp)
-            .liquidJelly(1f, lens = shape)
             .clip(shape)
             .then(if (glass) Modifier.background(NX.card).nxBorder(shape) else Modifier)
             .background(bg)
@@ -119,7 +118,7 @@ fun ModernAutoCard(modifier: Modifier, selected: Boolean, best: Server?, onClick
     ) {
         val icBg by animateColorAsState(
             when {
-                glass -> Color.White.copy(alpha = if (selected) 0.24f else 0.14f)
+                glass -> if (selected) NX.accent.copy(alpha = 0.3f) else Ios.fill
                 selected -> md.primary
                 else -> md.secondaryContainer
             }, tween(350), label = "autoIc",
@@ -158,7 +157,6 @@ fun ModernPingButton(isPinging: Boolean, enabled: Boolean, onClick: () -> Unit) 
     ) else null
     Box(
         Modifier.size(72.dp)
-            .liquidJelly(1f, lens = shape)
             .clip(shape)
             .then(if (glass) Modifier.background(NX.card).nxBorder(shape) else Modifier.background(md.secondaryContainer))
             .clickable(interaction, nxIndication(), enabled = enabled, role = Role.Button, onClick = onClick),
@@ -201,7 +199,6 @@ fun ModernCategoryGroup(selected: ServerCategory, onSelect: (ServerCategory) -> 
             )
             Row(
                 Modifier.weight(1f).fillMaxHeight()
-                    .liquidJelly(0.6f, lens = shape)
                     .clip(shape)
                     .then(if (glass) Modifier.background(NX.card).nxBorder(shape) else Modifier)
                     .background(bg)
@@ -256,7 +253,7 @@ fun ModernServerTile(
     val shape = RoundedCornerShape(topStart = tl, topEnd = tr, bottomStart = bl, bottomEnd = br)
 
     val scale by animateFloatAsState(
-        if (pressed) (if (glass) 1.04f else 0.965f) else 1f, if (pressed) PressInF else PressOutF, label = "tileScale",
+        if (pressed) 0.965f else 1f, if (pressed) PressInF else PressOutF, label = "tileScale",
     )
     // entrance: rises 14 dp from 92 % size while fading in, staggered by position
     val enter = remember { Animatable(if (server.id in played) 1f else 0f) }
@@ -295,7 +292,6 @@ fun ModernServerTile(
                 val s = (0.92f + 0.08f * e) * scale
                 scaleX = s; scaleY = s
             }
-            .liquidJelly(1f, lens = shape)
             .clip(shape)
             .then(if (glass) Modifier.background(NX.card).nxBorder(shape) else Modifier)
             .background(bg)
@@ -316,7 +312,7 @@ fun ModernServerTile(
                         Modifier.height(18.dp).clip(RoundedCornerShape(6.dp))
                             .background(
                                 when {
-                                    glass -> Color.White.copy(alpha = 0.14f)
+                                    glass -> Ios.fill
                                     selected -> md.onPrimaryContainer.copy(alpha = 0.16f)
                                     else -> md.secondaryContainer
                                 }

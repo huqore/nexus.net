@@ -83,6 +83,8 @@ data class GlassSpec(
         val Bar = GlassSpec(blur = 3f, band = 24f, strength = 16f, dispersion = 0.14f, tintDark = 0.20f, tintLight = 0.14f, rim = 1.0f)
         /** Round connect button: a thick lens. */
         val Lens = GlassSpec(blur = 0f, band = 70f, strength = 30f, dispersion = 0.16f, tintDark = 0.10f, tintLight = 0.08f, rim = 1.2f, saturation = 1.3f, darkTintWhite = true)
+        /** Round iOS glass button (home power button): regular glass, gentle lensing at the rim. */
+        val Button = GlassSpec(blur = 6f, band = 34f, strength = 16f, dispersion = 0.08f, tintDark = 0.14f, tintLight = 0.10f, rim = 1.0f, saturation = 1.2f, darkTintWhite = true)
         /** The sliding tab indicator: a clear magnifier. */
         val Drop = GlassSpec(blur = 0f, band = 16f, strength = 12f, dispersion = 0.14f, tintDark = 0.06f, tintLight = 0.10f, rim = 1.2f, saturation = 1.3f, darkTintWhite = true)
     }
