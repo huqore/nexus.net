@@ -399,10 +399,26 @@ fun Modifier.nxBorder(shape: Shape, width: Dp = 1.dp, color: Color = NX.cardBord
  */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
-    // iOS: a plain systemGroupedBackground. No drifting colour fields: content stays the focus and
-    // the floating glass (tab bar, power button) refracts whatever scrolls under it.
+    // The theme's colour lives under the glass: three soft, still fields of the accent (like an iOS
+    // wallpaper) behind a veil, so every theme reads as itself and the glass has colour to refract.
+    // Still on purpose: a moving backdrop re-renders every glass element each frame.
     val light = NX.isLightTheme
-    androidx.compose.foundation.layout.Box(modifier.fillMaxSize().background(Ios.background)) {
+    val p = NX.palette
+    androidx.compose.foundation.layout.Box(
+        modifier.fillMaxSize().background(Ios.background).drawBehind {
+            val a = if (light) 0.22f else 0.55f
+            fun field(c: Color, x: Float, y: Float, r: Float) {
+                val center = Offset(size.width * x, size.height * y)
+                val rad = size.minDimension * r
+                drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center, rad), rad, center)
+            }
+            field(p.accent.copy(alpha = a), 0.12f, 0.16f, 0.95f)
+            field(p.accentDim.copy(alpha = a * 0.9f), 0.95f, 0.55f, 0.85f)
+            field(p.accent.copy(alpha = a * 0.6f), 0.2f, 0.95f, 0.8f)
+            // veil: keeps text readable and the colour calm
+            drawRect(if (light) Color.White.copy(alpha = 0.35f) else Ios.background.copy(alpha = 0.55f))
+        }
+    ) {
         // Inside the recorded backdrop, so the glass refracts the stars as well
         if (stars && !light) StarField(level = StarPrefs.level, shooting = StarPrefs.shooting)
     }

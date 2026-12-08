@@ -202,7 +202,7 @@ fun ServersScreen(vm: MainViewModel) {
                 Box(Modifier.crumbly()) {
                     when {
                         // iOS segmented control
-                        glassStyle -> NxChoiceGroup(ServerCategory.entries, category, pick, height = 40.dp) { o, _ ->
+                        glassStyle -> NxChoiceGroup(ServerCategory.entries, category, pick, height = 36.dp) { o, _ ->
                             Text(stringResource(o.titleRes), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                         modern -> ModernCategoryGroup(category, pick)

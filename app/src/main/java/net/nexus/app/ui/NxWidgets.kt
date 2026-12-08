@@ -155,12 +155,14 @@ fun <T> NxChoiceGroup(
                     .background(Ios.fill)
                     .drawBehind {
                         if (left.value.isNaN()) return@drawBehind
-                        val pad = 4.dp.toPx()
-                        val tl = Offset(left.value, pad)
-                        val sz = Size((right.value - left.value).coerceAtLeast(1f), size.height - 2 * pad)
+                        // thumb sits fully inside the track (inset on every side), no drop shadow
+                        val pad = 3.dp.toPx()
+                        // item bounds are inside the 4 dp padding: shift them out, grow 1 dp each side
+                        val tl = Offset(left.value + 4.dp.toPx() - 1.dp.toPx(), pad)
+                        val sz = Size((right.value - left.value + 2.dp.toPx()).coerceAtLeast(1f), size.height - 2 * pad)
                         val cr = CornerRadius(sz.height / 2f)
-                        drawRoundRect(Color.Black.copy(alpha = if (light) 0.08f else 0.2f), tl + Offset(0f, 1.dp.toPx()), sz, cr)
                         drawRoundRect(if (light) Color.White else Ios.fillStrong, tl, sz, cr)
+                        drawRoundRect(Color.White.copy(alpha = if (light) 0f else 0.10f), tl, sz, cr, style = Stroke(0.8.dp.toPx()))
                     }
                     .padding(4.dp),
             ) {

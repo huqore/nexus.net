@@ -206,15 +206,15 @@ fun StarField(modifier: Modifier = Modifier, level: Int = 3, shooting: Int = 2, 
         for (st in stars) {
             // slow fade in (2.5 s) and out (3 s): stars appear and vanish, they never pop
             val life = smooth((st.age / 2.5f).coerceAtMost(1f)) * smooth(((st.life - st.age) / 3f).coerceIn(0f, 1f))
-            // scintillation: two unrelated frequencies + a rare flash; faint stars flicker less
+            // twinkle the owner asked for: each star really goes out completely and comes back, on
+            // its own slow rhythm (a smooth on/off cycle), plus a rare quick sparkle
             val t = st.age
-            val sc = 0.5f * sin(t * st.f1 + st.ph) + 0.3f * sin(t * st.f2 + st.ph2) + 0.2f * sin(t * (st.f1 + st.f2) * 1.9f)
-            val depth = 0.18f + 0.32f * st.s
-            val tw = (1f + sc * depth + st.sparkle * 0.6f).coerceAtLeast(0.2f)
-            val base = 0.10f + 0.70f * st.s
-            val a = (base * tw + st.glow * 0.35f).coerceIn(0f, 1f) * life
+            val cyc = 0.5f + 0.5f * sin(t * st.f1 * 0.9f + st.ph)              // 0..1
+            val on = smooth(((cyc - 0.25f) / 0.5f).coerceIn(0f, 1f))          // fully dark for part of the cycle
+            val base = 0.22f + 0.70f * st.s
+            val a = (base * on * (1f + st.sparkle * 0.5f) + st.glow * 0.35f).coerceIn(0f, 1f) * life
             if (a <= 0.01f) continue
-            val r = (1.1f + st.s * 2.6f + st.sparkle * 0.8f) * unit // feathered dot; the core is ~1/5 of it
+            val r = (1.2f + st.s * 2.4f) * unit // feathered dot; the core is ~1/5 of it
             val cx = st.x * this.size.width; val cy = st.y * this.size.height
             val d = (r * 2f).toInt().coerceAtLeast(2)
             drawImage(
@@ -222,21 +222,6 @@ fun StarField(modifier: Modifier = Modifier, level: Int = 3, shooting: Int = 2, 
                 dstOffset = IntOffset((cx - d / 2f).toInt(), (cy - d / 2f).toInt()), dstSize = IntSize(d, d),
                 alpha = a, colorFilter = STAR_TINTS[st.tint], filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
             )
-            // the brightest few get a faint halo and thin diffraction glints that breathe with the twinkle
-            if (st.s > 0.55f) {
-                val g = ((st.s - 0.55f) / 0.45f) * a
-                val hd = (r * 5f).toInt()
-                drawImage(
-                    softDot, srcOffset = IntOffset.Zero, srcSize = IntSize(softDot.width, softDot.height),
-                    dstOffset = IntOffset((cx - hd / 2f).toInt(), (cy - hd / 2f).toInt()), dstSize = IntSize(hd, hd),
-                    alpha = 0.12f * g, colorFilter = STAR_TINTS[st.tint], filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
-                )
-                val len = r * (3.2f + 1.6f * tw)
-                val sw = 0.6f * unit
-                val c0 = Color.White.copy(alpha = 0.55f * g)
-                drawLine(Brush.horizontalGradient(listOf(Color.Transparent, c0, Color.Transparent), cx - len, cx + len), Offset(cx - len, cy), Offset(cx + len, cy), sw)
-                drawLine(Brush.verticalGradient(listOf(Color.Transparent, c0, Color.Transparent), cy - len, cy + len), Offset(cx, cy - len), Offset(cx, cy + len), sw)
-            }
         }
         for (m in meteors) {
             val p = m.t / m.flight
