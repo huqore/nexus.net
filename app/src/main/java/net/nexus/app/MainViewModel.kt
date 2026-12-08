@@ -454,7 +454,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             isPingCooldownActive.value = false
         }
         onSubscriptionPinged()
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) { measurePings(servers) }
+    }
+
+    /** Pings just [s] (server hold menu): no cooldown, every other server keeps its value. */
+    fun pingOne(s: Server) {
+        if (s.id in pinging.value) return
+        viewModelScope.launch(Dispatchers.IO) { measurePings(listOf(s)) }
+    }
+
+    private suspend fun measurePings(servers: List<Server>) = kotlinx.coroutines.coroutineScope {
+        run {
             val ids = servers.map { it.id }.toSet()
             pinging.update { it + ids }
             runCatching { XrayCore.init(getApplication()) }

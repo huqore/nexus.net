@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Check
@@ -508,4 +509,73 @@ fun GlassServerRow(
         }
         IosCheck(selected)
     }
+}
+
+/**
+ * Liquid Glass servers: "Auto-select" and "Ping all" as two glass drops floating above the tab bar
+ * (owner picked variant C). Auto lights up in the theme colour when it is the choice.
+ */
+@Composable
+fun GlassFloatingActions(
+    autoSelected: Boolean, best: Server?, isPinging: Boolean, pingEnabled: Boolean,
+    onAuto: () -> Unit, onPing: () -> Unit, modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassDrop(Modifier.weight(1f), selected = autoSelected, onClick = onAuto) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(NX.accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Bolt, null, tint = Ios.on(NX.accent), modifier = Modifier.size(17.dp))
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(stringResource(R.string.globe_auto_select), color = Ios.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    best?.let { b -> cleanServerName(b.name) + (if (b.pingMs > 0) " · ${b.pingMs} ms" else "") } ?: "AUTO",
+                    color = Ios.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val spin = if (isPinging) rememberInfiniteTransition(label = "dropPingSpin").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "dropPingA",
+        ).value else 0f
+        GlassDrop(Modifier, selected = false, enabled = pingEnabled, onClick = onPing) {
+            Icon(Icons.Filled.Refresh, null, tint = Ios.label, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = spin })
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.ping_all), color = Ios.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun GlassDrop(
+    modifier: Modifier, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 1.05f else 1f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "glassDropScale")
+    val tint by animateColorAsState(if (selected) NX.accent.copy(alpha = 0.32f) else Color.Transparent, tween(250), label = "glassDropTint")
+    val shape = RoundedCornerShape(percent = 50)
+    val light = NX.isLightTheme
+    Row(
+        modifier
+            .height(52.dp)
+            .graphicsLayer { scaleX = s; scaleY = s }
+            .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
+            .then(if (LiquidBackdrop.supported) Modifier.liquidGlass(shape, GlassSpec.Bar) else Modifier.clip(shape).background(Ios.fill))
+            .clip(shape)
+            .background(tint)
+            .drawWithContent {
+                drawContent()
+                drawRoundRect(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = if (light) 0.9f else 0.4f), Color.White.copy(alpha = 0.06f))),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
+                )
+            }
+            .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(start = 10.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }

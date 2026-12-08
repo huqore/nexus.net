@@ -416,4 +416,5 @@
     <string name="widget_strip_description">Server, session time and a quick server switch</string>
     <string name="widget_panel_description">Status, session time, connect, next server and auto-select</string>
     <string name="widget_no_servers">No servers yet: open the app</string>
+    <string name="ping_all">Ping all</string>
 </resources>

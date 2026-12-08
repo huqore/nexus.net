@@ -415,4 +415,5 @@
     <string name="widget_strip_description">Сервер, время сессии и быстрая смена сервера</string>
     <string name="widget_panel_description">Статус, время сессии, подключение, следующий сервер и автовыбор</string>
     <string name="widget_no_servers">Серверов пока нет: откройте приложение</string>
+    <string name="ping_all">Пинг всех</string>
 </resources>

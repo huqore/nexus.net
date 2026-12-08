@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -116,6 +118,12 @@ fun ServersScreen(vm: MainViewModel) {
     // switching All / AI / Games is animateItem's fade and slide, like the old tiles
     val played = remember(style) { HashSet<String>() }
 
+    var hold by remember { mutableStateOf<HoldTarget?>(null) }
+    val onHold: (Server, androidx.compose.ui.geometry.Offset) -> Unit = { s, at ->
+        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE)
+        hold = HoldTarget(s, at)
+    }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp),
@@ -124,34 +132,18 @@ fun ServersScreen(vm: MainViewModel) {
             // Static header: a title that collapsed on scroll resized the grid every frame and could
             // flip back and forth at the threshold (the scroll stutter); the whole header stays put.
             val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
-            if (glassStyle) Row(
-                // iOS: large leading title with the action button at the top right
-                Modifier.fillMaxWidth().padding(start = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                    color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
-                    modifier = Modifier.weight(1f).crumbly(),
-                )
-                if (providers.isNotEmpty()) Box(Modifier.crumbly()) {
-                    GlassPingButton(isPinging = pinging.isNotEmpty() || isPingCooldown, enabled = !isPingCooldown) {
-                        if (!isPingCooldown) {
-                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
-                            vm.pingServers(allServers)
-                        }
-                    }
-                }
-            } else Text(
+            if (glassStyle) Text(
+                slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp).crumbly(),
+            ) else Text(
                 slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
                 color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
             )
             if (providers.isNotEmpty()) {
-                if (glassStyle) GlassAutoRow(
-                    selected = settings.selectedServerId == Store.AUTO_SERVER_ID, best = bestServer,
-                    modifier = Modifier.crumbly(), onClick = { vm.select(Store.AUTO_SERVER_ID) },
-                ) else if (modern) Row(
+                // Liquid Glass: Auto and "ping all" are floating drops above the tab bar (see below)
+                if (glassStyle) Unit else if (modern) Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +232,7 @@ fun ServersScreen(vm: MainViewModel) {
                         )
                     }
                 },
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (glassStyle) 200.dp else 130.dp),
             horizontalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 8.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 0.dp else 4.dp),
         ) {
@@ -251,7 +243,7 @@ fun ServersScreen(vm: MainViewModel) {
                 if (glassStyle) itemsIndexed(regular, key = { _, it -> it.id }) { i, s ->
                     GlassServerRow(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
-                        first = i == 0, last = i == regular.lastIndex, modifier = Modifier.animateItem().crumbly(),
+                        first = i == 0, last = i == regular.lastIndex, modifier = Modifier.animateItem().crumbly().holdToMenu { onHold(s, it) },
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -260,7 +252,7 @@ fun ServersScreen(vm: MainViewModel) {
                     ModernServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = regular.size, tall = false, played = played,
-                        modifier = Modifier.animateItem().crumbly(),
+                        modifier = Modifier.animateItem().crumbly().holdToMenu { onHold(s, it) },
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -268,7 +260,7 @@ fun ServersScreen(vm: MainViewModel) {
                 } else itemsIndexed(regular, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, regular.size)) }) { i, s ->
                     ServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
-                        modifier = Modifier.animateItem().crumbly(), wide = false,
+                        modifier = Modifier.animateItem().crumbly().holdToMenu { onHold(s, it) }, wide = false,
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -282,7 +274,7 @@ fun ServersScreen(vm: MainViewModel) {
                 if (glassStyle) itemsIndexed(wl, key = { _, it -> it.id }) { i, s ->
                     GlassServerRow(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
-                        first = i == 0, last = i == wl.lastIndex, modifier = Modifier.animateItem().crumbly(),
+                        first = i == 0, last = i == wl.lastIndex, modifier = Modifier.animateItem().crumbly().holdToMenu { onHold(s, it) },
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -291,7 +283,7 @@ fun ServersScreen(vm: MainViewModel) {
                     ModernServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
                         index = i, total = wl.size, tall = true, played = played,
-                        modifier = Modifier.animateItem().crumbly(),
+                        modifier = Modifier.animateItem().crumbly().holdToMenu { onHold(s, it) },
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -299,7 +291,7 @@ fun ServersScreen(vm: MainViewModel) {
                 } else itemsIndexed(wl, key = { _, it -> it.id }, span = { i, _ -> GridItemSpan(tileSpan(i, wl.size)) }) { i, s ->
                     ServerTile(
                         if (s.id in freshPings) s else s.copy(pingMs = -1), selected = s.id == settings.selectedServerId, pinging = s.id in pinging,
-                        modifier = Modifier.animateItem().crumbly(), wide = false,
+                        modifier = Modifier.animateItem().crumbly().holdToMenu { onHold(s, it) }, wide = false,
                     ) {
                         HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                         vm.select(s.id)
@@ -315,6 +307,41 @@ fun ServersScreen(vm: MainViewModel) {
                 }
             }
         }
+    }
+    // Liquid Glass: Auto and "ping all" float as two glass drops just above the tab bar
+    if (glassStyle && providers.isNotEmpty()) {
+        val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
+        var boxBottom by remember { mutableStateOf(0f) }
+        val dock = DockBounds.rect
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        val lift = if (!dock.isEmpty && boxBottom > dock.top) with(d) { (boxBottom - dock.top).toDp() } + 12.dp else 112.dp
+        Box(Modifier.matchParentSize().onGloballyPositioned { boxBottom = it.boundsInRoot().bottom }) {
+            GlassFloatingActions(
+                autoSelected = settings.selectedServerId == Store.AUTO_SERVER_ID, best = bestServer,
+                isPinging = pinging.isNotEmpty() || isPingCooldown, pingEnabled = !isPingCooldown,
+                onAuto = {
+                    HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                    vm.select(Store.AUTO_SERVER_ID)
+                },
+                onPing = {
+                    if (!isPingCooldown) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        vm.pingServers(allServers)
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lift).crumbly(),
+            )
+        }
+    }
+    ServerHoldMenu(
+        target = hold,
+        onPick = { s ->
+            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+            vm.select(s.id)
+        },
+        onPing = { s -> vm.pingOne(s) },
+        onDismiss = { hold = null },
+    )
     }
 }
 
