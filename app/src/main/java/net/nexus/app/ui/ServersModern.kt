@@ -512,69 +512,57 @@ fun GlassServerRow(
 }
 
 /**
- * Liquid Glass servers: "Auto-select" and "Ping all" as two glass drops floating above the tab bar
- * (owner picked variant C). Auto lights up in the theme colour when it is the choice.
+ * Liquid Glass servers: "Auto-select" and "Ping all" side by side, two equal iOS cells (owner: back
+ * on top, halves, no glass). Auto turns the theme colour when it is the choice.
  */
 @Composable
-fun GlassFloatingActions(
+fun GlassTopActions(
     autoSelected: Boolean, best: Server?, isPinging: Boolean, pingEnabled: Boolean,
     onAuto: () -> Unit, onPing: () -> Unit, modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassDrop(Modifier.weight(1f), selected = autoSelected, onClick = onAuto) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        IosHalf(Modifier.weight(1f), selected = autoSelected, onClick = onAuto) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(NX.accent), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Bolt, null, tint = Ios.on(NX.accent), modifier = Modifier.size(17.dp))
             }
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(stringResource(R.string.globe_auto_select), color = Ios.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.globe_auto_select), color = Ios.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    best?.let { b -> cleanServerName(b.name) + (if (b.pingMs > 0) " · ${b.pingMs} ms" else "") } ?: "AUTO",
+                    best?.let { b -> cleanServerName(b.name) } ?: "AUTO",
                     color = Ios.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        val spin = if (isPinging) rememberInfiniteTransition(label = "dropPingSpin").animateFloat(
-            0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "dropPingA",
+        val spin = if (isPinging) rememberInfiniteTransition(label = "topPingSpin").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "topPingA",
         ).value else 0f
-        GlassDrop(Modifier, selected = false, enabled = pingEnabled, onClick = onPing) {
-            Icon(Icons.Filled.Refresh, null, tint = Ios.label, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = spin })
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.ping_all), color = Ios.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Spacer(Modifier.width(6.dp))
+        IosHalf(Modifier.weight(1f), selected = false, enabled = pingEnabled, onClick = onPing) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(Ios.fill), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Refresh, null, tint = NX.accent, modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = spin })
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.ping_all), color = Ios.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun GlassDrop(
+private fun IosHalf(
     modifier: Modifier, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 1.05f else 1f, spring(dampingRatio = 0.5f, stiffness = 420f), label = "glassDropScale")
-    val tint by animateColorAsState(if (selected) NX.accent.copy(alpha = 0.32f) else Color.Transparent, tween(250), label = "glassDropTint")
-    val shape = RoundedCornerShape(percent = 50)
-    val light = NX.isLightTheme
+    val bg by animateColorAsState(if (selected) androidx.compose.ui.graphics.lerp(Ios.cell, NX.accent, 0.28f) else Ios.cell, tween(250), label = "iosHalfBg")
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
-            .height(52.dp)
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.35f))
-            .then(if (LiquidBackdrop.supported) Modifier.liquidGlass(shape, GlassSpec.Bar) else Modifier.clip(shape).background(Ios.fill))
+            .height(60.dp)
             .clip(shape)
-            .background(tint)
-            .drawWithContent {
-                drawContent()
-                drawRoundRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = if (light) 0.9f else 0.4f), Color.White.copy(alpha = 0.06f))),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
-                )
-            }
+            .background(bg)
+            .iosPressHighlight(src)
             .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(start = 10.dp, end = 14.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )

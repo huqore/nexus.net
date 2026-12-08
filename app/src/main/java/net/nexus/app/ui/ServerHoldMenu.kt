@@ -240,18 +240,31 @@ private fun M3HoldMenu(k: Float, fx: Dp, fy: Dp, x: Dp, y: Dp, w: Dp, h: Dp, bel
             .padding(6.dp),
     ) {
         val inner = ((k - 0.35f) / 0.5f).coerceIn(0f, 1.2f)
+        // both buttons look the same (nothing is pre-chosen); the one you tap lights up in primary,
+        // then the group closes
+        var chosen by remember { mutableStateOf(-1) }
+        val scope = rememberCoroutineScope()
+        fun choose(i: Int, action: () -> Unit) {
+            if (chosen != -1) return
+            chosen = i
+            scope.launch { kotlinx.coroutines.delay(200); action() }
+        }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            M3MenuButton(Modifier.weight(1.15f), t("Выбрать", "Select"), Icons.Filled.Check, md.primary, md.onPrimary, inner, first = true, onClick = pick)
-            M3MenuButton(Modifier.weight(1f), t("Пинг", "Ping"), Icons.Filled.Refresh, md.secondaryContainer, md.onSecondaryContainer, inner, first = false, onClick = ping)
+            M3MenuButton(Modifier.weight(1f), t("Выбрать", "Select"), Icons.Filled.Check, chosen == 0, inner, first = true) { choose(0, pick) }
+            M3MenuButton(Modifier.weight(1f), t("Пинг", "Ping"), Icons.Filled.Refresh, chosen == 1, inner, first = false) { choose(1, ping) }
         }
     }
 }
 
 @Composable
-private fun M3MenuButton(modifier: Modifier, label: String, icon: ImageVector, bg: Color, fg: Color, k: Float, first: Boolean, onClick: () -> Unit) {
+private fun M3MenuButton(modifier: Modifier, label: String, icon: ImageVector, chosen: Boolean, k: Float, first: Boolean, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val inner by androidx.compose.animation.core.animateDpAsState(if (pressed) 26.dp else 8.dp, spring(dampingRatio = 0.5f, stiffness = 700f), label = "m3HoldBtn")
+    val md = NX.md3
+    val lit = pressed || chosen
+    val bg by androidx.compose.animation.animateColorAsState(if (lit) md.primary else md.secondaryContainer, tween(140), label = "m3HoldBg")
+    val fg by androidx.compose.animation.animateColorAsState(if (lit) md.onPrimary else md.onSecondaryContainer, tween(140), label = "m3HoldFg")
+    val inner by androidx.compose.animation.core.animateDpAsState(if (lit) 26.dp else 8.dp, spring(dampingRatio = 0.5f, stiffness = 700f), label = "m3HoldBtn")
     val outer = 26.dp
     val shape = if (first) RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
     else RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer)

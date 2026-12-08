@@ -42,6 +42,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
@@ -104,6 +107,7 @@ fun ServersScreen(vm: MainViewModel) {
     val bestServer = remember(allServers) { Store(ctx).peekAutoServer(allServers) }
     val (wlAll, regularAll) = remember(allServers) { allServers.partition { Store.isWlBypass(it) } }
     var category by rememberSaveable { mutableStateOf(ServerCategory.ALL) }
+    val categoryNow = androidx.compose.runtime.rememberUpdatedState(category)
     val regular = remember(regularAll, category) { regularAll.filter { category.accepts(it, wl = false) } }
     val wl = remember(wlAll, category) { wlAll.filter { category.accepts(it, wl = true) } }
 
@@ -132,18 +136,25 @@ fun ServersScreen(vm: MainViewModel) {
             // Static header: a title that collapsed on scroll resized the grid every frame and could
             // flip back and forth at the threshold (the scroll stutter); the whole header stays put.
             val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
-            if (glassStyle) Text(
-                slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp).crumbly(),
-            ) else Text(
+            Text(
                 slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
                 color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
             )
             if (providers.isNotEmpty()) {
-                // Liquid Glass: Auto and "ping all" are floating drops above the tab bar (see below)
-                if (glassStyle) Unit else if (modern) Row(
+                // Liquid Glass: Auto and "ping all" share the row in two equal iOS cells
+                if (glassStyle) GlassTopActions(
+                    autoSelected = settings.selectedServerId == Store.AUTO_SERVER_ID, best = bestServer,
+                    isPinging = pinging.isNotEmpty() || isPingCooldown, pingEnabled = !isPingCooldown,
+                    onAuto = { vm.select(Store.AUTO_SERVER_ID) },
+                    onPing = {
+                        if (!isPingCooldown) {
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            vm.pingServers(allServers)
+                        }
+                    },
+                    modifier = Modifier.crumbly(),
+                ) else if (modern) Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -219,6 +230,15 @@ fun ServersScreen(vm: MainViewModel) {
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
+                // swipe left/right anywhere over the list: next / previous category (All, AI, Games)
+                .swipeCategories { dir ->
+                    val all = ServerCategory.entries
+                    val next = all[(all.indexOf(categoryNow.value) + dir).coerceIn(0, all.size - 1)]
+                    if (next != categoryNow.value) {
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                        category = next
+                    }
+                }
                 // Soft fade where the grid slides under the pinned header (only once scrolled)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
@@ -232,7 +252,7 @@ fun ServersScreen(vm: MainViewModel) {
                         )
                     }
                 },
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = if (glassStyle) 200.dp else 130.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 8.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 0.dp else 4.dp),
         ) {
@@ -306,31 +326,6 @@ fun ServersScreen(vm: MainViewModel) {
                     )
                 }
             }
-        }
-    }
-    // Liquid Glass: Auto and "ping all" float as two glass drops just above the tab bar
-    if (glassStyle && providers.isNotEmpty()) {
-        val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
-        var boxBottom by remember { mutableStateOf(0f) }
-        val dock = DockBounds.rect
-        val d = androidx.compose.ui.platform.LocalDensity.current
-        val lift = if (!dock.isEmpty && boxBottom > dock.top) with(d) { (boxBottom - dock.top).toDp() } + 12.dp else 112.dp
-        Box(Modifier.matchParentSize().onGloballyPositioned { boxBottom = it.boundsInRoot().bottom }) {
-            GlassFloatingActions(
-                autoSelected = settings.selectedServerId == Store.AUTO_SERVER_ID, best = bestServer,
-                isPinging = pinging.isNotEmpty() || isPingCooldown, pingEnabled = !isPingCooldown,
-                onAuto = {
-                    HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
-                    vm.select(Store.AUTO_SERVER_ID)
-                },
-                onPing = {
-                    if (!isPingCooldown) {
-                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
-                        vm.pingServers(allServers)
-                    }
-                },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lift).crumbly(),
-            )
         }
     }
     ServerHoldMenu(
@@ -732,6 +727,27 @@ private fun PingTestButton(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/**
+ * A clear horizontal swipe (64 dp, mostly sideways) reports -1 / +1 once per gesture. Touches are
+ * only watched, never consumed: vertical scrolling, taps and holds keep working underneath.
+ */
+private fun Modifier.swipeCategories(onSwipe: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        var dx = 0f; var dy = 0f
+        val need = 64.dp.toPx()
+        while (true) {
+            val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+            if (!c.pressed) break
+            val d = c.position - c.previousPosition
+            dx += d.x; dy += d.y
+            if (kotlin.math.abs(dx) > need && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.8f) { onSwipe(if (dx < 0) 1 else -1); break }
+            if (kotlin.math.abs(dy) > need) break // that was a scroll
         }
     }
 }
