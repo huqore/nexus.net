@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -38,6 +39,20 @@ if (!xrayAar.exists()) {
     val tmp = File(xrayAar.parentFile, "libv2ray.aar.part")
     url.openStream().use { input -> tmp.outputStream().use { out -> input.copyTo(out) } }
     tmp.renameTo(xrayAar)
+}
+// The core goes into the signed APK: refuse a file that isn't the exact release we pinned
+// (a swapped upstream asset or a stray local file would otherwise ship unnoticed).
+val xrayAarSha256 = "dbee918663f4f84d647de39858a0432af0d0f06de8df52145fe4c60e5fd2d9c2"
+run {
+    val md = MessageDigest.getInstance("SHA-256")
+    xrayAar.inputStream().use { ins ->
+        val buf = ByteArray(1 shl 16)
+        while (true) { val n = ins.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+    }
+    val got = md.digest().joinToString("") { "%02x".format(it) }
+    check(got == xrayAarSha256) {
+        "libs/libv2ray.aar SHA-256 is $got, expected $xrayAarSha256 for $xrayCoreVersion. Delete it to re-download, or update the pin."
+    }
 }
 
 android {

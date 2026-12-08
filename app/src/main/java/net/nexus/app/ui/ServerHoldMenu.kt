@@ -78,6 +78,8 @@ fun Modifier.holdToMenu(onHold: (Offset) -> Unit): Modifier = composed {
     val scope = rememberCoroutineScope()
     val scale = remember { Animatable(1f) }
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // the gesture lives across recompositions: always call the latest callback (fresh server, settings)
+    val latest = androidx.compose.runtime.rememberUpdatedState(onHold)
     this
         .onGloballyPositioned { coords = it }
         .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
@@ -104,7 +106,7 @@ fun Modifier.holdToMenu(onHold: (Offset) -> Unit): Modifier = composed {
                     // held long enough: a small springy pop, then the menu
                     scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 520f)) }
                     val at = coords?.positionInRoot()?.plus(down.position) ?: down.position
-                    onHold(at)
+                    latest.value(at)
                     // eat the rest of this touch so the tap (select) doesn't fire on release
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -143,6 +145,8 @@ fun ServerHoldMenu(target: HoldTarget?, onPick: (Server) -> Unit, onPing: (Serve
         }
     }
     val cur = shown ?: return
+    // Back closes the menu instead of leaving the screen
+    androidx.activity.compose.BackHandler(enabled = target != null) { onDismiss() }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         // tap catcher: nothing is dimmed, a tap anywhere just closes the menu
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))

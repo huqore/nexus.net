@@ -426,49 +426,6 @@ private fun IosCheck(selected: Boolean) {
     )
 }
 
-/** "Auto-select" as its own one-row group: accent icon tile, best server under the title, checkmark. */
-@Composable
-fun GlassAutoRow(selected: Boolean, best: Server?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val src = remember { MutableInteractionSource() }
-    Row(
-        modifier.fillMaxWidth()
-            .clip(groupShape(true, true))
-            .background(Ios.cell)
-            .iosPressHighlight(src)
-            .selectable(selected, src, null, role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IosIconTile(Icons.Filled.Bolt)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.globe_auto_select), color = Ios.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(best?.let { cleanServerName(it.name) } ?: "AUTO", color = Ios.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        IosCheck(selected)
-    }
-}
-
-/** Round glass-style ping button for the large-title bar (iOS puts actions top right). */
-@Composable
-fun GlassPingButton(isPinging: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val spin = if (isPinging) rememberInfiniteTransition(label = "gPingSpin").animateFloat(
-        0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "gPingA",
-    ).value else 0f
-    val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 1.1f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "gPingS")
-    Box(
-        Modifier.size(44.dp).graphicsLayer { scaleX = s; scaleY = s }
-            .clip(CircleShape).background(Ios.fill)
-            .clickable(src, null, enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Filled.Refresh, null, tint = NX.accent, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = spin })
-    }
-}
-
 /** One server in the iOS list: round flag, name, LTE chip + ping underneath, checkmark when chosen. */
 @Composable
 fun GlassServerRow(

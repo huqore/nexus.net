@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.input.pointer.pointerInput
@@ -735,7 +736,9 @@ private fun PingTestButton(
  * A clear horizontal swipe (64 dp, mostly sideways) reports -1 / +1 once per gesture. Touches are
  * only watched, never consumed: vertical scrolling, taps and holds keep working underneath.
  */
-private fun Modifier.swipeCategories(onSwipe: (Int) -> Unit): Modifier = pointerInput(Unit) {
+private fun Modifier.swipeCategories(onSwipe: (Int) -> Unit): Modifier = composed {
+    val latest = androidx.compose.runtime.rememberUpdatedState(onSwipe)
+    pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
         var dx = 0f; var dy = 0f
@@ -746,8 +749,11 @@ private fun Modifier.swipeCategories(onSwipe: (Int) -> Unit): Modifier = pointer
             if (!c.pressed) break
             val d = c.position - c.previousPosition
             dx += d.x; dy += d.y
-            if (kotlin.math.abs(dx) > need && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.8f) { onSwipe(if (dx < 0) 1 else -1); break }
+            // a crumbled tile being dragged about is not a category swipe
+            if (Memes.crumbled) break
+            if (kotlin.math.abs(dx) > need && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.8f) { latest.value(if (dx < 0) 1 else -1); break }
             if (kotlin.math.abs(dy) > need) break // that was a scroll
         }
+    }
     }
 }
