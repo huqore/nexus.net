@@ -177,6 +177,7 @@ enum class SettingsSubscreen {
     APP_PICKER,
     ACCOUNT,
     MEMES,
+    CATS,
     CREDITS
 }
 
@@ -205,6 +206,7 @@ fun SettingsScreen(
     BackHandler(enabled = subscreen != SettingsSubscreen.MAIN) {
         subscreen = when (subscreen) {
             SettingsSubscreen.APP_PICKER -> SettingsSubscreen.CONNECTION
+            SettingsSubscreen.CATS -> SettingsSubscreen.MEMES
             else -> SettingsSubscreen.MAIN
         }
     }
@@ -213,6 +215,7 @@ fun SettingsScreen(
         targetState = subscreen,
         transitionSpec = {
             val isBack = (targetState == SettingsSubscreen.MAIN) ||
+                (initialState == SettingsSubscreen.CATS && targetState == SettingsSubscreen.MEMES) ||
                 (initialState == SettingsSubscreen.APP_PICKER && targetState == SettingsSubscreen.CONNECTION)
 
             if (isBack) {
@@ -289,7 +292,11 @@ fun SettingsScreen(
                 AccountSettingsScreen(vm = vm, onBack = { subscreen = SettingsSubscreen.MAIN })
             }
             SettingsSubscreen.MEMES -> {
-                MemesScreen(vm = vm, onBack = { subscreen = SettingsSubscreen.MAIN })
+                MemesScreen(vm = vm, onOpenCats = { subscreen = SettingsSubscreen.CATS },
+                    onBack = { subscreen = SettingsSubscreen.MAIN })
+            }
+            SettingsSubscreen.CATS -> {
+                CatShopScreen(vm) { subscreen = SettingsSubscreen.MEMES }
             }
             SettingsSubscreen.CREDITS -> {
                 CreditsScreen(onBack = { subscreen = SettingsSubscreen.MAIN })

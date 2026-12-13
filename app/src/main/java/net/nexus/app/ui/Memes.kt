@@ -32,6 +32,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -72,6 +75,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import kotlinx.coroutines.delay
 import net.nexus.app.R
+import net.nexus.app.data.HapticIntensity
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -129,11 +133,12 @@ fun Modifier.dockBounds(): Modifier = onGloballyPositioned { DockBounds.rect = i
 
 private enum class CatMode { RUN, THINK, AIR, HELD }
 
-private class Runner(val res: Int, val sizeDp: Float) {
+private class Runner(val skin: CatSkin, val side: Boolean, val sizeDp: Float, val lines: List<String>) {
     var x = 0f; var y = 0f            // centre x and feet y, root px
     var vx = 0f; var vy = 0f
     var mode = CatMode.THINK
     var onDock = false
+    var landingOnDock: Boolean? = null
     /** Came from the floor: drawn behind the tab bar until it lands on top of it. */
     var behind = true
     var tx = 0f; var speed = 0f
@@ -149,23 +154,71 @@ private class Runner(val res: Int, val sizeDp: Float) {
     var touchable by mutableStateOf(true)
 }
 
-private val pokePhrases = listOf("Эй!", "Ай!", "Не трогай!", "Мяу?!", "Щекотно!", "Кусь!", "Отстань!", "Пфф!", "Ну хватит!", "Я занят!", "Мур?", "За что?!")
-private val heldPhrases = listOf("Пусти!", "Куда несёшь?", "Высоко!", "Мяу!", "Аккуратнее!")
+private val pokePhrases = listOf(
+    "Эй!", "Ай!", "Не трогай!", "Мяу?!", "Щекотно!", "Кусь!", "Отстань!", "Пфф!", "Ну хватит!", "Я занят!", "Мур?", "За что?!",
+    "Я не кнопка!", "Только не за уши!", "А погладить?", "Сам ты тык!", "Я почти уснул!", "Лапы вверх!",
+)
+private val heldPhrases = listOf(
+    "Пусти!", "Куда несёшь?", "Высоко!", "Мяу!", "Аккуратнее!",
+    "Вижу свой дом!", "Уши по ветру!", "Ещё кружок!", "На ручки!", "А где пол?", "Сажай у домика!",
+)
 private val idlePhrases = listOf(
     "Скучно...", "Как быстро!", "Пинг огонь", "Летим через Финляндию", "Где мой мегабит?",
     "Скорость норм", "Белые списки? Пфф", "Я в VPN", "Кто тут лагает?", "Мур, туннель",
     "Германия, жди", "Подключаюсь...", "Ого, 5 мс", "Сервер, не спи",
+    "Кто съел курсор?", "Где морковка?", "Пойду будить остальных", "Чур, я на крыше!",
+    "Уши ловят сигнал", "Тут тепло", "Бегом за клубком!", "Я тут главный кот",
 )
 
+/** Measure displacement from the last tick, so tiny finger movements never build up a buzz. */
+internal class CatDragTicks(private val stepPx: Float) {
+    private var anchor = Offset.Zero
+    private var lastTick = 0L
+
+    fun start(x: Float, y: Float, nowMs: Long) {
+        anchor = Offset(x, y)
+        lastTick = nowMs
+    }
+
+    fun moved(x: Float, y: Float, nowMs: Long): Boolean {
+        if (nowMs - lastTick < 80 || (Offset(x, y) - anchor).getDistanceSquared() < stepPx * stepPx) return false
+        start(x, y, nowMs)
+        return true
+    }
+}
+
+/** Registered only while cats are visible and the app is in the foreground. */
+@Composable
+internal fun CatShakeEffect(scatter: () -> Unit) {
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) return
+    val context = LocalContext.current
+    val onShake by rememberUpdatedState(scatter)
+    LifecycleResumeEffect(context) {
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = manager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            ?: manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val detector = CatShakeDetector(sensor?.type == Sensor.TYPE_LINEAR_ACCELERATION)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val a = event.values
+                if (detector.sample(event.timestamp / 1_000_000L, a[0], a[1], a[2])) onShake()
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        if (sensor != null) manager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        onPauseOrDispose { manager?.unregisterListener(listener) }
+    }
+}
+
 /**
- * Eight small cat-rabbits living around the tab bar: each hops for a second or two, stops for a
+ * Up to six cat-rabbits living around the tab bar: each hops for a second or two, stops for a
  * moment to think (sometimes says something), then hops on, jumps up onto the bar or down from it.
  * On the floor they run behind the bar, never over its buttons. Grab one to carry it and let go to
  * throw it; a tap startles it. Everything moves in the draw/layout phase: no recomposition per frame.
  */
 @Composable
-fun CatRabbitsOverlay() {
-    if (!Memes.cats) return
+internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack()) {
+    val context = LocalContext.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val d = LocalDensity.current
         val den = d.density
@@ -174,10 +227,13 @@ fun CatRabbitsOverlay() {
         val navInset = WindowInsets.navigationBars.getBottom(d).toFloat()
         val g = 2000f * den
         var frame by remember { mutableLongStateOf(0L) }
-        val runners = remember {
-            val one = R.drawable.meme_catrabbit1; val two = R.drawable.meme_catrabbit2
-            listOf(32f, 38f, 44f, 51f, 58f, 35f, 41f, 49f).mapIndexed { i, sz ->
-                Runner(if (i % 2 == 0) one else two, sz).apply { x = -1f }
+        val ru = AppLang.isRu()
+        val runners = remember(pack, ru, wPx, hPx) {
+            pack.runners().mapIndexed { i, skin ->
+                Runner(skin, i % 2 == 0, pack.sizeDp, skin.phrases(ru)).apply {
+                    x = -1f
+                    if (pack.speech == 2) quietFor *= .3f
+                }
             }
         }
 
@@ -194,9 +250,21 @@ fun CatRabbitsOverlay() {
             return if (dock.width > 2 * m) (dock.left + m)..(dock.right - m) else null
         }
 
-        fun speak(r: Runner, list: List<String>, t: Float = 1.6f) { r.say = list.random(); r.sayT = t }
+        fun speak(r: Runner, list: List<String>, t: Float = 1.6f) {
+            if (pack.speech == 0) return
+            val common = when {
+                ru -> list
+                list === pokePhrases -> listOf("Hey!", "It tickles!", "Paws up!", "Not the ears!", "I was asleep!")
+                list === heldPhrases -> listOf("Put me down!", "So high!", "Where to?", "One more ride!", "Wheee!")
+                else -> listOf("Who ate my cursor?", "Follow the yarn!", "Time for a nap!", "I live here now!")
+            }
+            r.say = if (Random.nextBoolean()) r.lines.random() else common.random()
+            r.sayT = t
+        }
 
         fun jumpTo(r: Runner, tx: Float, ty: Float, flight: Float) {
+            r.tx = tx
+            r.landingOnDock = ty != floorY()
             r.vx = (tx - r.x) / flight
             r.vy = (ty - r.y) / flight - 0.5f * g * flight
             r.mode = CatMode.AIR
@@ -204,47 +272,81 @@ fun CatRabbitsOverlay() {
             if (abs(tx - r.x) > 4f) r.dir = if (tx > r.x) 1f else -1f
         }
 
-        /** Next whim after a pause: hop somewhere on this surface, or jump to the other one. */
+        // Reuse storage between decisions. Nothing along the route blocks another cat.
+        val stops = remember(runners) { FloatArray(runners.size) }
+
         fun decide(r: Runner) {
-            val half = r.sizeDp * den / 2f
+            val diameter = r.sizeDp * den
+            val half = diameter / 2f
             val span = dockSpan(r)
             val dock = DockBounds.rect
-            // Hardly any floor beside a full-width bar: they mostly live on top of it
-            val floorVisible = if (span == null) wPx else wPx - dock.width
-            val jumpChance = if (span == null) 0f else if (floorVisible < 60f * den && !r.onDock) 0.7f else 0.28f
-            if (span != null && Random.nextFloat() < jumpChance) {
-                if (r.onDock) {
-                    // down: preferably beside the bar, where they stay visible
-                    val left = dock.left - half; val right = wPx - dock.right - half
-                    val tx = when {
-                        left > half && (right <= half || Random.nextBoolean()) -> half + Random.nextFloat() * (dock.left - 2 * half)
-                        right > half -> dock.right + half + Random.nextFloat() * (wPx - dock.right - 2 * half)
-                        else -> half + Random.nextFloat() * (wPx - 2 * half)
-                    }
-                    r.onDock = false; r.behind = true // drops down behind the bar's edge
-                    jumpTo(r, tx, floorY(), 0.6f)
-                } else {
-                    val tx = span.start + Random.nextFloat() * (span.endInclusive - span.start)
-                    r.behind = true
-                    jumpTo(r, tx, dock.top, 0.62f)
-                }
+            if (span == null) r.onDock = false
+            val hidden = !r.onDock && r.x > dock.left && r.x < dock.right
+            val jump = span != null && Random.nextFloat() < when {
+                hidden -> .78f
+                r.onDock -> .27f
+                else -> .38f
+            }
+            val top = if (jump) !r.onDock else r.onDock
+            // The floor is continuous, including the entire area behind the navigation bar.
+            val low = if (top && span != null) span.start else half
+            val high = if (top && span != null) span.endInclusive else maxOf(low, wPx - half)
+            var count = 0
+            for (other in runners) {
+                if (other === r || other.x < 0f || other.mode == CatMode.HELD) continue
+                val lane = if (other.mode == CatMode.AIR) other.landingOnDock else other.onDock
+                if (lane == top) stops[count++] = if (other.mode == CatMode.THINK) other.x else other.tx
+            }
+            r.speed = (30f + Random.nextFloat() * 28f) * den * pack.speed
+            val goal = if (jump) {
+                low + Random.nextFloat() * (high - low)
+            } else {
+                val reach = maxOf(.75f * diameter, r.speed * (1f + Random.nextFloat()))
+                val step = if (Random.nextBoolean()) reach else -reach
+                val direct = (r.x + step).coerceIn(low, high)
+                if (abs(direct - r.x) < .65f * diameter) r.x - step else direct
+            }
+            val target = catDestination(low, high, r.x, goal, diameter, stops, count, walking = !jump)
+            if (jump) {
+                r.behind = true
+                r.onDock = false
+                jumpTo(r, target, if (top) dock.top else floorY(), .55f + Random.nextFloat() * .14f)
                 return
             }
-            // hop along: about 1-2 s of travel
-            // an easy trot, not a dash
-            r.speed = (30f + Random.nextFloat() * 28f) * den
-            val reach = r.speed * (1f + Random.nextFloat() * 1f)
-            val lo = if (r.onDock && span != null) span.start else half
-            val hi = if (r.onDock && span != null) span.endInclusive else wPx - half
-            val sign = if (Random.nextBoolean()) 1f else -1f
-            r.tx = (r.x + sign * reach).let { if (it < lo || it > hi) r.x - sign * reach else it }.coerceIn(lo, hi)
-            r.hopRate = 1.9f + Random.nextFloat() * 0.7f
-            r.hopH = r.sizeDp * den * (0.12f + Random.nextFloat() * 0.1f)
+            r.tx = target
+            r.hopRate = (1.9f + Random.nextFloat() * 0.7f) * pack.speed
+            r.hopH = diameter * (0.12f + Random.nextFloat() * 0.1f)
             r.mode = CatMode.RUN
         }
 
+        CatShakeEffect {
+            // Different arcs and landing spots, even when all six start in the same corner.
+            val start = Random.nextInt(runners.size)
+            runners.forEachIndexed { index, r ->
+                if (r.mode == CatMode.HELD || r.x < 0f) return@forEachIndexed
+                val diameter = r.sizeDp * den
+                r.y -= r.hop
+                r.hop = 0f
+                val rise = minOf(hPx * (.23f + .32f * Random.nextFloat()), (r.y - diameter).coerceAtLeast(0f))
+                r.vy = -sqrt(2f * g * rise)
+                val flight = (-r.vy + sqrt(r.vy * r.vy + 2f * g * (floorY() - r.y).coerceAtLeast(0f))) / g
+                val slot = (start + index) % runners.size
+                val goal = catStart(slot, runners.size, wPx, diameter)
+                val jitter = (Random.nextFloat() - .5f) * diameter
+                r.vx = (goal + jitter - r.x) / flight.coerceAtLeast(.3f)
+                r.vrot = (if (Random.nextBoolean()) 1f else -1f) * (110f + Random.nextFloat() * 210f)
+                r.mode = CatMode.AIR
+                r.landingOnDock = null
+                r.thrown = false
+                r.onDock = false
+                r.behind = true
+            }
+        }
+
         fun land(r: Runner, onDock: Boolean, y: Float) {
+            r.landingOnDock = null
             r.y = y; r.onDock = onDock
+            r.rot = ((r.rot % 360f + 540f) % 360f) - 180f
             r.behind = !onDock
             if (r.thrown && abs(r.vy) > 900f * den) { r.vy = -r.vy * 0.3f; r.vx *= 0.6f; r.y -= 1f; return }
             r.vx = 0f; r.vy = 0f; r.vrot = 0f
@@ -254,21 +356,22 @@ fun CatRabbitsOverlay() {
             r.thrown = false
         }
 
-        LaunchedEffect(wPx, hPx) {
+        LaunchedEffect(runners) {
             var last = 0L
             while (true) {
                 val now = withFrameNanos { it }
                 val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
                 last = now
-                for (r in runners) {
+                for ((index, r) in runners.withIndex()) {
                     val half = r.sizeDp * den / 2f
-                    if (r.x < 0f) { // first frame: scatter on the floor and on the bar
-                        r.x = half + Random.nextFloat() * (wPx - 2 * half)
+                    if (r.x < 0f) {
+                        r.x = catStart(index, runners.size, wPx, 2 * half)
                         val span = dockSpan(r)
-                        if (span != null && Random.nextFloat() < 0.4f) {
-                            r.x = span.start + Random.nextFloat() * (span.endInclusive - span.start)
-                            r.y = DockBounds.rect.top; r.onDock = true; r.behind = false
-                        } else r.y = floorY()
+                        val dock = DockBounds.rect
+                        r.onDock = span != null && r.x > dock.left && r.x < dock.right
+                        if (r.onDock && span != null) r.x = r.x.coerceIn(span.start, span.endInclusive)
+                        r.behind = !r.onDock
+                        r.y = if (r.onDock) dock.top else floorY()
                     }
                     r.turn += (r.dir - r.turn) * (dt * 10f).coerceAtMost(1f)
                     if (r.sayT > 0f) { r.sayT -= dt; if (r.sayT <= 0f) r.say = null }
@@ -284,12 +387,12 @@ fun CatRabbitsOverlay() {
                             r.rot += (0f - r.rot) * (dt * 8f).coerceAtMost(1f)
                             // the surface may have moved (bar resized, rotated screen)
                             r.y = if (r.onDock && !DockBounds.rect.isEmpty) DockBounds.rect.top else floorY()
-                            r.think -= dt
+                            r.think -= dt * pack.speed
                             if (r.think <= 0f) {
                                 // now and then, not all the time: at most once in ~20-40 s per cat
-                                if (r.quietFor <= 0f && r.say == null && Random.nextFloat() < 0.3f) {
+                                if (pack.speech != 0 && !hidden && r.quietFor <= 0f && Random.nextFloat() < 0.3f && runners.none { it.say != null }) {
                                     speak(r, idlePhrases, 2.2f)
-                                    r.quietFor = 20f + Random.nextFloat() * 20f
+                                    r.quietFor = (20f + Random.nextFloat() * 20f) * if (pack.speech == 2) .25f else 1f
                                 }
                                 decide(r)
                             }
@@ -302,8 +405,7 @@ fun CatRabbitsOverlay() {
                             r.hopPh += dt * r.hopRate
                             r.hop = abs(sin(r.hopPh * PI.toFloat())) * r.hopH
                             r.y = if (r.onDock && !DockBounds.rect.isEmpty) DockBounds.rect.top else floorY()
-                            val span = dockSpan(r)
-                            if (r.onDock && (span == null || r.x !in span)) { r.mode = CatMode.AIR; r.vx = r.dir * r.speed; r.vy = 0f; r.onDock = false; r.behind = true }
+                            if (r.onDock && (dk.isEmpty || r.x < dk.left || r.x > dk.right)) { r.mode = CatMode.AIR; r.vx = r.dir * r.speed; r.vy = 0f; r.onDock = false; r.behind = true }
                             else if (abs(r.tx - r.x) <= 1.5f) {
                                 // arrived: a short stop to think it over
                                 r.hop = 0f; r.mode = CatMode.THINK
@@ -321,8 +423,8 @@ fun CatRabbitsOverlay() {
                             if (r.y - 2 * half < 0f) { r.y = 2 * half; r.vy = abs(r.vy) * 0.3f }
                             if (r.vy > 0f) {
                                 val dock = DockBounds.rect
-                                val span = dockSpan(r)
-                                val overDock = span != null && r.x in (dock.left + half * 0.5f)..(dock.right - half * 0.5f)
+                                val overDock = r.landingOnDock != false && !dock.isEmpty && dock.top >= hPx * .4f &&
+                                    r.x >= dock.left + half * .5f && r.x <= dock.right - half * .5f
                                 when {
                                     overDock && prevY <= dock.top + 1f && r.y >= dock.top -> land(r, true, dock.top)
                                     r.y >= floorY() -> land(r, false, floorY())
@@ -338,13 +440,17 @@ fun CatRabbitsOverlay() {
         val dockR = with(d) { 28.dp.toPx() }
         runners.forEach { r ->
             val sizePx = r.sizeDp * den
+            val clip = remember(r) { androidx.compose.ui.graphics.Path() }
             Box(
                 Modifier
                     .offset { frame; IntOffset((r.x - sizePx / 2f).toInt(), (r.y - sizePx - r.hop).toInt()) }
                     .size(r.sizeDp.dp)
-                    .then(if (!r.touchable) Modifier else Modifier.pointerInput(r) {
-                        detectTapGestures {
+                    .then(if (!r.touchable) Modifier else Modifier.pointerInput(r, haptics) {
+                        detectTapGestures(onPress = {
+                            HapticManager.trigger(context, haptics, HapticType.CLICK)
+                        }) {
                             if (r.mode == CatMode.HELD) return@detectTapGestures
+                            r.landingOnDock = null
                             // startled: a jump on the spot, a squeak, then it bolts
                             speak(r, pokePhrases, 1.4f)
                             r.vx = (Random.nextFloat() - 0.5f) * 160f * den
@@ -352,13 +458,16 @@ fun CatRabbitsOverlay() {
                             r.vrot = (Random.nextFloat() - 0.5f) * 500f
                             r.mode = CatMode.AIR
                         }
-                    }.pointerInput(r) {
+                    }.pointerInput(r, haptics, wPx, hPx, den) {
                         var lastT = 0L
+                        val ticks = CatDragTicks(24.dp.toPx())
                         detectDragGestures(
                             onDragStart = {
+                                r.landingOnDock = null
                                 r.mode = CatMode.HELD; r.behind = false; r.onDock = false
                                 r.vx = 0f; r.vy = 0f; r.hop = 0f
                                 lastT = System.nanoTime()
+                                ticks.start(r.x, r.y, lastT / 1_000_000L)
                                 speak(r, heldPhrases, 1.2f)
                             },
                             onDrag = { ch, drag ->
@@ -368,6 +477,9 @@ fun CatRabbitsOverlay() {
                                 lastT = t
                                 r.x = (r.x + drag.x).coerceIn(sizePx / 2f, wPx - sizePx / 2f)
                                 r.y = (r.y + drag.y).coerceIn(sizePx, hPx)
+                                if (ticks.moved(r.x, r.y, t / 1_000_000L)) {
+                                    HapticManager.trigger(context, haptics, HapticType.TICK)
+                                }
                                 r.vx = r.vx * 0.5f + drag.x / dts * 0.5f
                                 r.vy = r.vy * 0.5f + drag.y / dts * 0.5f
                                 r.rot = (r.vx / den * 0.02f).coerceIn(-25f, 25f)
@@ -389,16 +501,17 @@ fun CatRabbitsOverlay() {
                     .drawWithContent {
                         frame
                         val dock = DockBounds.rect
-                        if (r.behind && r.mode != CatMode.HELD && !dock.isEmpty) {
+                        if (r.behind && r.mode != CatMode.HELD && !dock.isEmpty && r.y - r.hop > dock.top) {
                             // behind the bar: whatever overlaps it is hidden, so the buttons stay clear
                             val ox = r.x - sizePx / 2f; val oy = r.y - sizePx - r.hop
                             val rad = minOf(dock.height / 2f, dockR)
-                            val p = androidx.compose.ui.graphics.Path().apply {
+                            clip.apply {
+                                reset()
                                 addRoundRect(androidx.compose.ui.geometry.RoundRect(
                                     dock.left - ox, dock.top - oy, dock.right - ox, dock.bottom - oy, rad, rad,
                                 ))
                             }
-                            clipPath(p, androidx.compose.ui.graphics.ClipOp.Difference) {
+                            clipPath(clip, androidx.compose.ui.graphics.ClipOp.Difference) {
                                 this@drawWithContent.drawContent()
                             }
                         } else drawContent()
@@ -411,7 +524,8 @@ fun CatRabbitsOverlay() {
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (r.mode == CatMode.AIR || r.mode == CatMode.HELD) 0.5f else 1f)
                     },
             ) {
-                Image(painter = painterResource(r.res), contentDescription = null, modifier = Modifier.fillMaxSize())
+                Image(painterResource(r.skin.art), null, Modifier.fillMaxSize(),
+                    alignment = if (r.side) Alignment.CenterStart else Alignment.CenterEnd, contentScale = ContentScale.Crop)
             }
             val say = r.say
             if (say != null) {
@@ -426,7 +540,7 @@ fun CatRabbitsOverlay() {
                         .graphicsLayer {
                             frame
                             alpha = (r.sayT / 0.25f).coerceIn(0f, 1f)
-                            translationX = -size.width / 2f
+                            translationX = (r.x - size.width / 2f).coerceIn(0f, (wPx - size.width).coerceAtLeast(0f)) - r.x
                         }
                         .background(Color.White, RoundedCornerShape(10.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),

@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
@@ -56,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import net.nexus.app.MainViewModel
 import net.nexus.app.R
@@ -90,7 +93,7 @@ private fun daysWord(n: Int): String {
 }
 
 @Composable
-fun MemesScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun MemesScreen(vm: MainViewModel, onOpenCats: () -> Unit, onBack: () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
@@ -102,7 +105,8 @@ fun MemesScreen(vm: MainViewModel, onBack: () -> Unit) {
             val fluent = NX.style == net.nexus.app.data.DesignStyle.FLUENT
             Section(AppLang.t("Приколы", "Pranks"), segmented = !fluent) {
                 Column(verticalArrangement = Arrangement.spacedBy(if (fluent) 14.dp else nxListGap(8.dp))) {
-                    SwitchRow(AppLang.t("Котокролы", "Cat-rabbits"), AppLang.t("Бегают по экрану", "Run around the screen"), Memes.cats) { Memes.updateCats(it) }
+                    LinkRow(Icons.Filled.Pets, AppLang.t("Котокролы", "Cat-rabbits"),
+                        AppLang.t("Настройки и магазин скинов", "Settings and skin shop"), onOpenCats)
                     SwitchRow(AppLang.t("Лаги", "Lags"), AppLang.t("Рывки, фризы, задержка касаний", "Stutter, freezes, touch delay"), Memes.lags) { Memes.updateLags(it) }
                     SwitchRow(
                         AppLang.t("Слоп-дизайн", "Slop design"),
@@ -196,19 +200,18 @@ private fun CasinoSection(vm: MainViewModel) {
             val fast = reels.map { r -> launch { while (true) r.animateTo(r.value + 6f, tween(420, easing = LinearEasing)) } }
             val res = req.await()
             fast.forEach { it.cancel() }
+            fast.joinAll()
             val ok = res?.optBoolean("success", false) == true
             val outcome = res?.optString("outcome").orEmpty()
-            val sym = outcomeSymbol(outcome)
-            // targets: three equal symbols on a win; on a loss, never three (or two-then-third) equal
-            val targets = if (ok && sym >= 0) List(3) { sym } else {
-                val a = Random.nextInt(6); var b = Random.nextInt(6); while (b == a) b = Random.nextInt(6)
-                var c = Random.nextInt(6); while (c == a || c == b) c = Random.nextInt(6)
-                listOf(a, b, c)
-            }
-            reels.forEachIndexed { i, r ->
-                val base = floor(r.value / 6f) * 6f + 6f * (2 + i)
-                r.animateTo(base + targets[i], tween(900 + 450 * i, easing = CubicBezierEasing(0.15f, 0.7f, 0.25f, 1.02f)))
-                HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK)
+            val targets = reelStops(if (ok) outcomeSymbol(outcome) else -1)
+            coroutineScope {
+                reels.forEachIndexed { i, r ->
+                    launch {
+                        val base = floor(r.value / 6f) * 6f + 6f * (2 + i)
+                        r.animateTo(base + targets[i], tween(900 + 450 * i, easing = CubicBezierEasing(0.15f, 0.7f, 0.25f, 1.02f)))
+                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK)
+                    }
+                }
             }
             if (ok) {
                 val delta = res!!.optInt("delta")
@@ -288,19 +291,7 @@ private fun CasinoSection(vm: MainViewModel) {
                         color = androidx.compose.material3.LocalContentColor.current)
                 }
             }
-            // 4. pay table for the chosen stake: what three equal symbols give (same odds as lib/casino.ts on the server)
-            Column(
-                Modifier.fillMaxWidth()
-                    .then(if (fluent) Modifier.clip(RoundedCornerShape(18.dp)).background(NX.chip.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 10.dp) else Modifier.nxSegment()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PayRow(4, AppLang.t("Джекпот", "Jackpot"), "+30 ${daysWord(30)}", "0.3%", NX.yellow)
-                PayRow(3, "x5", "+${stake * 4} ${daysWord(stake * 4)}", "3%", NX.green)
-                PayRow(2, "x3", "+${stake * 2} ${daysWord(stake * 2)}", "10%", NX.green)
-                PayRow(1, "x2", "+$stake ${daysWord(stake)}", "20%", NX.green)
-                PayRow(0, AppLang.t("Возврат", "Refund"), AppLang.t("ставка цела", "stake kept"), "16.7%", NX.text)
-                PayRow(-1, AppLang.t("Мимо", "Miss"), "−$stake ${daysWord(stake)}", "50%", NX.red)
-            }
+            CasinoOdds(stake, fluent)
             Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = { spin() },
@@ -334,13 +325,14 @@ private fun CasinoSection(vm: MainViewModel) {
 
 @Composable
 private fun PayRow(symbol: Int, name: String, win: String, chance: String, color: Color) {
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.width(66.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (symbol >= 0) repeat(3) { Icon(Symbols[symbol].first, null, tint = Symbols[symbol].second, modifier = Modifier.size(18.dp)) }
-            else Text(AppLang.t("разные", "mixed"), fontSize = 12.sp, color = NX.muted)
+        Row(Modifier.width(if (largeText) 60.dp else 66.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (symbol >= 0) repeat(3) { Icon(Symbols[symbol].first, null, tint = Symbols[symbol].second, modifier = Modifier.size(if (largeText) 15.dp else 18.dp)) }
+            else Text(AppLang.t("прочие", "other"), fontSize = if (largeText) 11.sp else 12.sp, color = NX.muted)
         }
         Text(name, fontSize = 13.sp, color = NX.text, modifier = Modifier.weight(1f))
-        Text(win, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(win, fontSize = if (largeText) 12.sp else 13.sp, fontWeight = FontWeight.SemiBold, color = color)
         Text(chance, fontSize = 12.sp, color = NX.muted, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
     }
 }
@@ -377,5 +369,22 @@ private fun Reel(pos: Float, modifier: Modifier) {
                 },
             )
         }
+    }
+}
+
+@Composable
+internal fun CasinoOdds(stake: Int, fluent: Boolean) {
+    // Net change in subscription days. Odds must match lib/casino.ts.
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (fluent) Modifier.clip(RoundedCornerShape(18.dp)).background(NX.chip.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 10.dp) else Modifier.nxSegment()),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PayRow(4, AppLang.t("Джекпот", "Jackpot"), "+30 ${daysWord(30)}", "1%", NX.yellow)
+        PayRow(3, "x5", "+${stake * 4} ${daysWord(stake * 4)}", "3%", NX.green)
+        PayRow(2, "x3", "+${stake * 2} ${daysWord(stake * 2)}", "10%", NX.green)
+        PayRow(1, "x2", "+$stake ${daysWord(stake)}", "16%", NX.green)
+        PayRow(0, AppLang.t("Возврат", "Refund"), AppLang.t("ставка цела", "stake kept"), "30%", NX.text)
+        PayRow(-1, AppLang.t("Мимо", "Miss"), "−$stake ${daysWord(stake)}", "40%", NX.red)
     }
 }

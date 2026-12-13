@@ -3,6 +3,19 @@ package net.nexus.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Missing or malformed rules use the built-in categories. Both false means "All" only. */
+data class ServerTabs(val ai: Boolean, val games: Boolean) {
+    fun toJson(): JSONObject = JSONObject().put("ai", ai).put("games", games)
+
+    companion object {
+        fun fromJson(json: JSONObject?): ServerTabs? {
+            val ai = json?.opt("ai") as? Boolean ?: return null
+            val games = json.opt("games") as? Boolean ?: return null
+            return ServerTabs(ai, games)
+        }
+    }
+}
+
 /**
  * One connectable server.
  *
@@ -19,11 +32,13 @@ data class Server(
     val outbounds: String? = null,
     val fullConfig: String? = null,
     val pingMs: Int = -1,       // -1 = not tested, -2 = failed
+    val tabs: ServerTabs? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("protocol", protocol)
         .put("network", network).put("security", security).put("source", source)
         .put("outbounds", outbounds).put("fullConfig", fullConfig).put("pingMs", pingMs)
+        .put("tabs", tabs?.toJson())
 
     companion object {
         fun fromJson(o: JSONObject) = Server(
@@ -36,6 +51,7 @@ data class Server(
             outbounds = o.optString("outbounds").ifEmpty { null },
             fullConfig = o.optString("fullConfig").ifEmpty { null },
             pingMs = o.optInt("pingMs", -1),
+            tabs = ServerTabs.fromJson(o.optJSONObject("tabs")),
         )
     }
 }

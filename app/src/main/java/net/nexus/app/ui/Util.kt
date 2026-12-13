@@ -4,17 +4,28 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Country of the node behind LTE host #[n]: LTE #1 — Germany, LTE #2 — Finland. */
-fun lteCountry(n: String): String? = when (n) {
-    "1" -> "DE"
-    "2" -> "FI"
-    else -> null
+internal val LteRegex = Regex("""\blte\s*#?\s*(\d+)\b""", RegexOption.IGNORE_CASE)
+
+private fun countryLabel(code: String): String {
+    val ru = AppLang.isRu()
+    return when (code) {
+        "US" -> if (ru) "США" else "USA"
+        "GB" -> if (ru) "Великобритания" else "United Kingdom"
+        else -> Locale("", code).getDisplayCountry(if (ru) Locale("ru") else Locale.ENGLISH)
+    }
 }
 
 /** Strips leading country flag emojis from server name so it's not duplicated beside the FlagBox. */
 fun cleanServerName(name: String): String {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return name
+
+    // Resolve the original panel name before stripping its flag. Tiles split off the LTE badge.
+    LteRegex.find(trimmed)?.let { match ->
+        val lte = "LTE #" + match.groupValues[1]
+        val code = countryCodeFor(trimmed)
+        return if (code.isEmpty() || code == "WL") lte else countryLabel(code) + " " + lte
+    }
 
     var i = 0
     val len = trimmed.length
@@ -40,20 +51,8 @@ fun cleanServerName(name: String): String {
 
     val result = trimmed.substring(i).trimStart()
     val base = if (result.isNotEmpty()) result else trimmed
-    val lower = base.lowercase()
 
-    // 1. LTE / WL bypass: the country of the node behind each LTE host (owner's setup)
-    Regex("""lte\s*#?(\d+)\b""", RegexOption.IGNORE_CASE).find(lower)?.let { m ->
-        val n = m.groupValues[1]
-        val lte = "LTE #$n"
-        return when (lteCountry(n)) {
-            "DE" -> AppLang.t("Германия", "Germany") + " " + lte
-            "FI" -> AppLang.t("Финляндия", "Finland") + " " + lte
-            else -> lte
-        }
-    }
-
-    // 2. Strip redundant "WI-FI", "Wi-Fi", "wifi" suffix/prefix and separators
+    // Strip redundant "WI-FI", "Wi-Fi", "wifi" suffix/prefix and separators
     val strippedWifi = base.replace(Regex("""(?i)\s*[|\-–—]?\s*wi-?fi\b"""), "").trim()
     val name = if (strippedWifi.isNotEmpty()) strippedWifi else base
     // Server names come from the panel in Russian: translate country names for the English UI.

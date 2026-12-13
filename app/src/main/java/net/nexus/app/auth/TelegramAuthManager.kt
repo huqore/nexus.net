@@ -14,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import net.nexus.app.data.ApiHosts
 import net.nexus.app.data.Server
+import net.nexus.app.data.ServerTabs
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -185,7 +186,8 @@ object TelegramAuthManager {
                         source = "BFF",
                         outbounds = if (outboundObj != null) JSONArray().put(outboundObj).toString() else null,
                         fullConfig = null,
-                        pingMs = -1
+                        pingMs = -1,
+                        tabs = ServerTabs.fromJson(s.optJSONObject("tabs")),
                     )
                 )
             }
@@ -439,6 +441,15 @@ object TelegramAuthManager {
         }
     }
 
+    suspend fun catShop(user: TelegramUser, skinId: String? = null, days: Int = 0): JSONObject? =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("telegramId", user.telegramId).put("username", user.cleanUsername)
+                .put("action", if (skinId == null) "state" else "buy")
+            if (skinId != null) body.put("skin", skinId).put("expectedDays", days)
+            httpPost("/api/v1/client/cat-skins", body.toString(), appToken = user.appToken)
+                ?.let { runCatching { JSONObject(it) }.getOrNull() }
+        }
+
     /** Casino state (GET) for the Memes tab; null when the server is unreachable or refuses. */
     suspend fun casinoState(telegramId: Long, appToken: String): JSONObject? = withContext(Dispatchers.IO) {
         runCatching { JSONObject(httpGet("/api/v1/client/casino?telegramId=$telegramId", appToken = appToken)) }.getOrNull()
@@ -494,7 +505,12 @@ object TelegramAuthManager {
                     .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
                 clientFor(proxy).newCall(request).execute().use { response ->
-                    if (response.isSuccessful) response.body?.string() else null
+                    when {
+                        response.isSuccessful -> response.body?.string()
+                        path == "/api/v1/client/cat-skins" && response.code == 403 ->
+                            JSONObject().put("reason", "auth").toString()
+                        else -> null
+                    }
                 }
             }
             }

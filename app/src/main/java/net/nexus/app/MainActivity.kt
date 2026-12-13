@@ -69,6 +69,9 @@ class MainActivity : AppCompatActivity() {
                 val updateState by vm.updateState.collectAsStateWithLifecycle()
                 val tgAuthState by vm.telegramAuthState.collectAsStateWithLifecycle()
                 val tgUser by vm.telegramUser.collectAsStateWithLifecycle()
+                val cats = remember(tgUser?.telegramId, tgUser?.appToken) {
+                    tgUser?.let { CatPreferences(ctx, it) }
+                }
 
                 fun startVpn() {
                     val id = settings.selectedServerId ?: net.nexus.app.data.Store.AUTO_SERVER_ID
@@ -204,7 +207,9 @@ class MainActivity : AppCompatActivity() {
                             when (currentTab) {
                                 Tab.CONNECT -> Crumbleable("home") { ConnectScreen(vm, onToggle = ::toggleVpn, onAddServers = { tab = Tab.SERVERS }) }
                                 Tab.SERVERS -> Crumbleable("servers") { ServersScreen(vm) }
-                                Tab.SETTINGS -> SettingsScreen(vm, homeSignal = settingsHome)
+                                Tab.SETTINGS -> CompositionLocalProvider(LocalCats provides cats) {
+                                    SettingsScreen(vm, homeSignal = settingsHome)
+                                }
                             }
                         }
                         FloatingNavBar(
@@ -215,7 +220,9 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                     if (tgUser != null) {
-                        CatRabbitsOverlay()
+                        if (Memes.cats && cats != null && !cats.shopVisible) {
+                            CatRabbitsOverlay(settings.hapticIntensity, cats.pack)
+                        }
                         LagsOverlay(onCloseApp = { finish() })
                     }
                     UpdateDialog(state = updateState, vm = vm, onConnect = ::toggleVpn)

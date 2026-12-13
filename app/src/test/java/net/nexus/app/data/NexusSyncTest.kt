@@ -18,6 +18,17 @@ class NexusSyncTest {
         assertEquals(listOf(38, 45, -1), servers.map { it.pingMs })
     }
 
+    @Test fun directSubscriptionKeepsTabsUntilTheNextHandshake() {
+        val old = s("chosen", "🇳🇱 LTE #3 | WL bypass", 114).copy(tabs = ServerTabs(false, true))
+        val fresh = s("new", "🇳🇱 LTE #3 | WL bypass").copy(source = "LINK")
+        val cached = NexusSync.mergeServers(listOf(old), listOf(fresh)).single()
+        assertEquals(old.tabs, cached.tabs)
+        val updated = NexusSync.mergeServers(listOf(cached), listOf(old.copy(tabs = ServerTabs(true, false)))).single()
+        assertEquals(ServerTabs(true, false), updated.tabs)
+        assertEquals("chosen", updated.id)
+        assertEquals(114, updated.pingMs)
+    }
+
     @Test fun subscriptionUrlGroupIsFoldedIntoOne() {
         val list = listOf(
             Provider(id = NexusSync.PROVIDER_ID, name = "NEXUS", servers = listOf(s("a", "DE"))),

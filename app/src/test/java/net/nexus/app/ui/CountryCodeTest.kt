@@ -1,6 +1,8 @@
 package net.nexus.app.ui
 
 import net.nexus.app.data.Server
+import net.nexus.app.data.ServerTabs
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +33,31 @@ class CountryCodeTest {
         assertTrue(!ServerCategory.AI.accepts(s("LTE #1 | WL bypass"), wl = true))
         assertTrue(ServerCategory.GAMES.accepts(s("Эстония"), wl = false))
         assertTrue(!ServerCategory.GAMES.accepts(s("Финляндия"), wl = false))
+    }
+
+    @Test fun netherlandsIsInAiOnWifiAndLteWithoutChangingGames() {
+        val wifi = s("🇳🇱 Нидерланды Wi-Fi")
+        val mobile = s("🇳🇱 LTE #3 | WL bypass")
+        assertTrue(ServerCategory.AI.accepts(wifi, wl = false))
+        assertTrue(ServerCategory.AI.accepts(mobile, wl = true))
+        assertTrue(ServerCategory.ALL.accepts(wifi, wl = false))
+        assertTrue(ServerCategory.ALL.accepts(mobile, wl = true))
+        assertTrue(ServerCategory.GAMES.accepts(wifi, wl = false))
+        assertTrue(!ServerCategory.GAMES.accepts(mobile, wl = true))
+        assertTrue(!ServerCategory.AI.accepts(s("🇩🇪 LTE #3 | WL bypass"), wl = true))
+    }
+
+    @Test fun explicitTabsOverrideCountryAndSurviveStorage() {
+        val mobile = s("🇳🇱 LTE #3 | WL bypass")
+        val configured = mobile.copy(tabs = ServerTabs.fromJson(JSONObject("""{"ai":false,"games":true}""")))
+        val restored = Server.fromJson(JSONObject(configured.toJson().toString()))
+        assertTrue(!ServerCategory.AI.accepts(restored, true))
+        assertTrue(ServerCategory.GAMES.accepts(restored, true))
+        assertTrue(ServerCategory.ALL.accepts(restored, true))
+        val onlyAll = mobile.copy(tabs = ServerTabs(false, false))
+        assertEquals(listOf(ServerCategory.ALL), ServerCategory.entries.filter { it.accepts(onlyAll, true) })
+        assertEquals(null, ServerTabs.fromJson(JSONObject("""{"ai":"false","games":true}""")))
+        assertEquals(null, Server.fromJson(mobile.toJson()).tabs)
     }
 
     @Test fun shapesAreNormalised() {

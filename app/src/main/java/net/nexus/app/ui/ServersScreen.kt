@@ -465,7 +465,7 @@ private val LteSuffix = Regex("""\s*(LTE\s*#?\s*\d+)\s*$""", RegexOption.IGNORE_
 
 /** One country in the grid: flag, name (LTE number on its own line), ping. */
 @Composable
-private fun ServerTile(server: Server, selected: Boolean, pinging: Boolean, modifier: Modifier = Modifier, wide: Boolean = false, onClick: () -> Unit) {
+internal fun ServerTile(server: Server, selected: Boolean, pinging: Boolean, modifier: Modifier = Modifier, wide: Boolean = false, onClick: () -> Unit) {
     val style = NX.style
     val m3 = style == DesignStyle.MATERIAL3
     val glass = style == DesignStyle.LIQUID_GLASS

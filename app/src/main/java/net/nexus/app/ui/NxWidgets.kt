@@ -220,17 +220,18 @@ fun <T> NxChoiceGroup(
 
 /** Colour slider in the current design style: M3 wavy track, glass drop, Fluent plain bar. */
 @Composable
-fun NxColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit) {
+fun NxColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush,
+                  onFinished: () -> Unit = {}, onChange: (Float) -> Unit) {
     when (NX.style) {
-        DesignStyle.MATERIAL3 -> WaveSlider(value, range, track, onChange)
-        DesignStyle.LIQUID_GLASS -> DropSlider(value, range, track, onChange)
+        DesignStyle.MATERIAL3 -> WaveSlider(value, range, track, onChange, onFinished)
+        DesignStyle.LIQUID_GLASS -> DropSlider(value, range, track, onChange, onFinished)
         DesignStyle.FLUENT -> Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(10.dp)
                     .clip(RoundedCornerShape(percent = 50)).background(track)
             )
             androidx.compose.material3.Slider(
-                value = value, onValueChange = onChange, valueRange = range,
+                value = value, onValueChange = onChange, valueRange = range, onValueChangeFinished = onFinished,
                 colors = androidx.compose.material3.SliderDefaults.colors(
                     thumbColor = Color.White, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent,
                 ),
@@ -289,7 +290,8 @@ private fun Modifier.sliderInput(
  * handle narrows to 2 dp while pressed. Here both track parts carry the colour gradient.
  */
 @Composable
-private fun WaveSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit) {
+private fun WaveSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit, onFinished: () -> Unit) {
+    val finish by rememberUpdatedState(onFinished)
     val change by rememberUpdatedState(onChange)
     var dragging by remember { mutableStateOf(false) }
     val handleW by animateDpAsState(if (dragging) 2.dp else 4.dp, spring(dampingRatio = 0.7f, stiffness = 900f), label = "handleW")
@@ -302,7 +304,7 @@ private fun WaveSlider(value: Float, range: ClosedFloatingPointRange<Float>, tra
         Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .sliderInput(range, 8.dp, { frac }, { change }, { dragging = it }),
+            .sliderInput(range, 8.dp, { frac }, { change }, { dragging = it; if (!it) finish() }),
     ) {
         val pad = 8.dp.toPx()
         val cy = size.height / 2f
@@ -344,7 +346,8 @@ private fun WaveSlider(value: Float, range: ClosedFloatingPointRange<Float>, tra
  * it and stretches with the motion, then settles back into a solid knob. Compact (36 dp).
  */
 @Composable
-private fun DropSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit) {
+private fun DropSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit, onFinished: () -> Unit) {
+    val finish by rememberUpdatedState(onFinished)
     val change by rememberUpdatedState(onChange)
     val light = NX.isLightTheme
     var dragging by remember { mutableStateOf(false) }
@@ -360,7 +363,7 @@ private fun DropSlider(value: Float, range: ClosedFloatingPointRange<Float>, tra
             .fillMaxWidth()
             .height(36.dp)
             .sliderInput(
-                range, 20.dp, { frac }, { change }, { dragging = it },
+                range, 20.dp, { frac }, { change }, { dragging = it; if (!it) finish() },
                 onVelocity = { v ->
                     val t = (v / 3000f).coerceIn(-1f, 1f) * 0.3f
                     scope.launch { stretch.animateTo(t, if (t == 0f) spring(dampingRatio = 0.4f, stiffness = 300f) else tween(60)) }

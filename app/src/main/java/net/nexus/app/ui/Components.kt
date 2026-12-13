@@ -130,7 +130,6 @@ import kotlin.math.ceil
 
 // ---------------------------------------------------------------- small pieces
 
-private val LteRegex = Regex("""lte\s*#?(\d+)\b""", RegexOption.IGNORE_CASE)
 private val WifiWord = Regex("""wi-?fi""")
 private val IsoWord = listOf("de", "fi", "nl", "se", "ee", "al", "pl", "ru", "us").associateWith { Regex("\\b" + it + "\\b") }
 private fun iso(n: String, code: String) = IsoWord.getValue(code).containsMatchIn(n)
@@ -138,11 +137,12 @@ private fun iso(n: String, code: String) = IsoWord.getValue(code).containsMatchI
 /** Server tabs on the Servers screen. Which countries belong where is the owner's call. */
 enum class ServerCategory(val titleRes: Int, val codes: Set<String>, val wlCodes: Set<String>) {
     ALL(R.string.servers_cat_all, emptySet(), emptySet()),
-    AI(R.string.servers_cat_ai, setOf("FI", "SE", "AL"), setOf("FI")),
+    AI(R.string.servers_cat_ai, setOf("FI", "NL", "SE", "AL"), setOf("FI", "NL")),
     GAMES(R.string.servers_cat_games, setOf("DE", "NL", "EE"), emptySet());
 
     fun accepts(server: Server, wl: Boolean): Boolean {
         if (this == ALL) return true
+        server.tabs?.let { return if (this == AI) it.ai else it.games }
         val code = countryCodeFor(server.name)
         return if (wl) code in wlCodes else code in codes
     }
@@ -151,9 +151,11 @@ enum class ServerCategory(val titleRes: Int, val codes: Set<String>, val wlCodes
 fun countryCodeFor(name: String): String {
     // "Wi-Fi" in a name must not read as the ISO code "fi"
     val n = name.lowercase().replace(WifiWord, " ")
-    LteRegex.find(n)?.let { m -> lteCountry(m.groupValues[1])?.let { return it } }
+    val lte = LteRegex.find(n)
+    val wl = n.contains("wl") || n.contains("bypass")
+    if (lte != null) Flags.fromEmoji(name)?.let { return it }
     return when {
-        n.contains("wl") || n.contains("bypass") -> "WL"
+        wl && lte == null -> "WL"
         n.contains("\u0433\u0435\u0440\u043C\u0430\u043D") || n.contains("germany") || name.contains("\uD83C\uDDE9\uD83C\uDDEA") || iso(n, "de") -> "DE"
         n.contains("\u0444\u0438\u043D\u043B\u044F\u043D\u0434") || n.contains("finland") || name.contains("\uD83C\uDDEB\uD83C\uDDEE") || iso(n, "fi") -> "FI"
         n.contains("\u043D\u0438\u0434\u0435\u0440\u043B\u0430\u043D\u0434") || n.contains("netherlands") || n.contains("amsterdam") || name.contains("\uD83C\uDDF3\uD83C\uDDF1") || iso(n, "nl") -> "NL"
@@ -163,12 +165,18 @@ fun countryCodeFor(name: String): String {
         n.contains("\u043F\u043E\u043B\u044C\u0448") || n.contains("poland") || n.contains("warsaw") || name.contains("\uD83C\uDDF5\uD83C\uDDF1") || iso(n, "pl") -> "PL"
         n.contains("\u0440\u043E\u0441\u0441\u0438\u044F") || n.contains("russia") || name.contains("\uD83C\uDDF7\uD83C\uDDFA") || iso(n, "ru") -> "RU"
         n.contains("usa") || n.contains("united states") || name.contains("\uD83C\uDDFA\uD83C\uDDF8") || iso(n, "us") -> "US"
-        else -> Flags.byName(name, n) ?: ""
+        // Legacy subscriptions with only a number or a generic EU flag.
+        else -> Flags.byName(name, n) ?: when (lte?.groupValues?.get(1)) {
+            "1" -> "DE"
+            "2" -> "FI"
+            else -> if (wl) "WL" else ""
+        }
     }
 }
 
 @Composable
 fun CountryFlag(code: String, size: Dp, modifier: Modifier = Modifier) {
+    val emoji = if (!Flags.has(code) && code != "WL") Flags.emojiFor(code) else null
     when {
         Flags.has(code) -> Canvas(modifier = modifier.fillMaxSize()) { Flags.draw(this, code) }
         code == "WL" -> {
@@ -183,6 +191,12 @@ fun CountryFlag(code: String, size: Dp, modifier: Modifier = Modifier) {
                     tint = NX.accentLight,
                     modifier = Modifier.size(size * 0.56f)
                 )
+            }
+        }
+        emoji != null -> {
+            // A new country without bundled vector artwork can still use the panel flag.
+            Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(emoji, fontSize = (size.value * 0.65f).sp, maxLines = 1)
             }
         }
         else -> {

@@ -102,14 +102,28 @@ object Flags {
         return NAMES.firstOrNull { (_, keys) -> keys.any { lower.contains(it) } }?.first
     }
 
-    /** The first flag emoji (two regional-indicator letters) in [s] as an ISO code. */
-    private fun fromEmoji(s: String): String? {
-        val cps = s.codePoints().toArray()
-        for (i in 0 until cps.size - 1) {
-            val a = cps[i] - 0x1F1E6; val b = cps[i + 1] - 0x1F1E6
-            if (a in 0..25 && b in 0..25) return "${'A' + a}${'A' + b}"
+    private val countryCodes by lazy { java.util.Locale.getISOCountries().toSet() }
+
+    /** Skip regional flags like 🇪🇺, which don't identify a country. */
+    internal fun fromEmoji(s: String): String? {
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            i += Character.charCount(cp)
+            val a = cp - 0x1F1E6
+            if (a !in 0..25 || i == s.length) continue
+            val b = s.codePointAt(i) - 0x1F1E6
+            if (b !in 0..25) continue
+            i += 2
+            val code = "${'A' + a}${'A' + b}"
+            if (code in countryCodes) return code
         }
         return null
+    }
+
+    internal fun emojiFor(code: String): String? {
+        if (code !in countryCodes) return null
+        return buildString { code.forEach { appendCodePoint(0x1F1E6 + (it - 'A')) } }
     }
 
     fun has(code: String): Boolean = code in DRAW

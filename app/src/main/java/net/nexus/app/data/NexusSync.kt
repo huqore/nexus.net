@@ -22,7 +22,11 @@ object NexusSync {
         val exact = new.map { n -> pool.firstOrNull { it.name == n.name }?.also { pool.remove(it) } }
         return new.mapIndexed { i, n ->
             val match = exact[i] ?: pool.firstOrNull { normName(it.name) == normName(n.name) }?.also { pool.remove(it) }
-            if (match != null) n.copy(id = match.id, pingMs = match.pingMs) else n
+            if (match != null) n.copy(
+                id = match.id, pingMs = match.pingMs,
+                // Direct subscription refreshes do not include the owner's tab settings.
+                tabs = n.tabs ?: match.tabs,
+            ) else n
         }
     }
 
