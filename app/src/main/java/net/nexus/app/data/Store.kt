@@ -57,6 +57,10 @@ class Store(context: Context) {
             fluentBloom = o.optInt("fluentBloom", 3).coerceIn(0, 5),
             shootingLevel = o.optInt("shootingLevel", 2).coerceIn(0, 4),
             navCompact = o.optBoolean("navCompact", false),
+            bgPhotoVer = o.optLong("bgPhotoVer", 0L),
+            buttonSize = ButtonSize.fromId(o.optString("buttonSize", "normal")),
+            bgPhotoBlur = o.optInt("bgPhotoBlur", 18).coerceIn(0, 40),
+            bgPhotoDim = o.optInt("bgPhotoDim", 45).coerceIn(0, 85),
             m3ButtonShape = o.optString("m3ButtonShape", "cookie12"),
             glassButtonShape = o.optString("glassButtonShape", "drop"),
             pressEffect = o.optBoolean("pressEffect", true),
@@ -100,6 +104,10 @@ class Store(context: Context) {
             .put("fluentBloom", s.fluentBloom)
             .put("shootingLevel", s.shootingLevel)
             .put("navCompact", s.navCompact)
+            .put("bgPhotoVer", s.bgPhotoVer)
+            .put("buttonSize", s.buttonSize.id)
+            .put("bgPhotoBlur", s.bgPhotoBlur)
+            .put("bgPhotoDim", s.bgPhotoDim)
             .put("m3ButtonShape", s.m3ButtonShape)
             .put("glassButtonShape", s.glassButtonShape)
             .put("pressEffect", s.pressEffect)
@@ -140,6 +148,11 @@ class Store(context: Context) {
     }
 
     /** Server that "Auto" locked onto the first time it connected (null = not chosen yet). */
+    /** The user turned the VPN on and has not turned it off: a system restart of the service reconnects. */
+    var vpnWanted: Boolean
+        get() = prefs.getBoolean("vpn_wanted", false)
+        set(value) = prefs.edit().putBoolean("vpn_wanted", value).apply()
+
     var autoLockedServerId: String?
         get() = prefs.getString("auto_locked_server", null)
         set(value) = prefs.edit().putString("auto_locked_server", value).apply()

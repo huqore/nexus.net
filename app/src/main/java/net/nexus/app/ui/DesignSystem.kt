@@ -533,6 +533,13 @@ fun nxButtonShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerSh
  * Soft fade of scrolling content where it slides under a pinned header. [amount] 0..1 (animate it
  * from "can scroll back"), so at rest nothing is faded.
  */
+/** 0..1 strength of [topFade] for a list: on once it is scrolled, eased in and out. */
+@androidx.compose.runtime.Composable
+fun rememberTopFade(state: androidx.compose.foundation.lazy.LazyListState): Float {
+    val on by androidx.compose.runtime.remember(state) { androidx.compose.runtime.derivedStateOf { state.canScrollBackward } }
+    return androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(220), label = "topFade").value
+}
+
 fun Modifier.topFade(amount: Float, height: Dp = 34.dp): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {

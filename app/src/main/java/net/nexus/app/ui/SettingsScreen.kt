@@ -86,6 +86,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Language
@@ -494,6 +495,15 @@ private fun MainSettingsList(
                         checked = settings.autoCheckUpdates,
                         onChange = { vm.setAutoCheckUpdates(it) },
                     )
+                    var bugOpen by remember { mutableStateOf(false) }
+                    val bugUser by vm.telegramUser.collectAsStateWithLifecycle()
+                    LinkRow(
+                        icon = Icons.Filled.BugReport,
+                        title = stringResource(R.string.bug_report_row),
+                        subtitle = stringResource(R.string.bug_report_row_sub),
+                        onClick = { bugOpen = true }
+                    )
+                    if (bugOpen) BugReportDialog(user = bugUser, afterCrash = false, onDismiss = { bugOpen = false })
 
                     // Move settings between phones: theme, connection, split tunnelling, launch options
                     val ioCtx = LocalContext.current
@@ -1016,8 +1026,10 @@ private fun AccountSection(vm: MainViewModel, detailed: Boolean, onOpen: () -> U
 private fun AccountSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     val tgUser by vm.telegramUser.collectAsStateWithLifecycle()
+    val accountList = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        state = accountList,
+        modifier = Modifier.fillMaxSize().statusBarsPadding().topFade(rememberTopFade(accountList)),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -1160,7 +1172,8 @@ private fun ConnectionSettingsScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .topFade(rememberTopFade(listState)), // cards dissolve under the status bar, no hard cut
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -1264,7 +1277,8 @@ private fun AppearanceSettingsScreen(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .topFade(rememberTopFade(listState)), // cards dissolve under the status bar, no hard cut
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -1313,7 +1327,8 @@ private fun AppearanceSettingsScreen(
                                     ThemeCube(
                                         modifier = Modifier.weight(1f),
                                         theme = theme,
-                                        palette = theme.palette(),
+                                        // the wallpaper tile shows the wallpaper's real colours, not a stock sample
+                                        palette = if (theme == net.nexus.app.data.AppTheme.HOME_SCREEN) rememberDynamicPalette(ctx) else theme.palette(),
                                         selected = settings.appTheme == theme,
                                         onClick = {
                                             HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)

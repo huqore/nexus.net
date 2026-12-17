@@ -133,7 +133,10 @@ fun Modifier.dockBounds(): Modifier = onGloballyPositioned { DockBounds.rect = i
 
 private enum class CatMode { RUN, THINK, AIR, HELD }
 
-private class Runner(val skin: CatSkin, val side: Boolean, val sizeDp: Float, val lines: List<String>) {
+private class Runner(first: CatSkin, val side: Boolean, val sizeDp: Float, firstLines: List<String>) {
+    /** Changes when more skins are picked than run: they take turns. */
+    var skin by mutableStateOf(first)
+    var lines = firstLines
     var x = 0f; var y = 0f            // centre x and feet y, root px
     var vx = 0f; var vy = 0f
     var mode = CatMode.THINK
@@ -236,6 +239,16 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
                 }
             }
         }
+        // More picks than runners: every few seconds one runner hands over to a skin that is not out yet.
+        LaunchedEffect(runners) {
+            if (pack.selected.size <= runners.size) return@LaunchedEffect
+            while (true) {
+                kotlinx.coroutines.delay(ROTATE_MS)
+                val out = runners.map { it.skin }.toSet()
+                val next = pack.selected.filter { it !in out }.randomOrNull() ?: continue
+                runners.random().apply { skin = next; lines = next.phrases(ru) }
+            }
+        }
 
         fun floorY(): Float {
             val dock = DockBounds.rect
@@ -290,7 +303,7 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
             val top = if (jump) !r.onDock else r.onDock
             // The floor is continuous, including the entire area behind the navigation bar.
             val low = if (top && span != null) span.start else half
-            val high = if (top && span != null) span.endInclusive else maxOf(low, wPx - half)
+            val high = maxOf(low, if (top && span != null) span.endInclusive else wPx - half)
             var count = 0
             for (other in runners) {
                 if (other === r || other.x < 0f || other.mode == CatMode.HELD) continue
@@ -360,7 +373,7 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
             var last = 0L
             while (true) {
                 val now = withFrameNanos { it }
-                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.05f)
+                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.05f) // frame times can step back (rotation, resume)
                 last = now
                 for ((index, r) in runners.withIndex()) {
                     val half = r.sizeDp * den / 2f
@@ -369,7 +382,7 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
                         val span = dockSpan(r)
                         val dock = DockBounds.rect
                         r.onDock = span != null && r.x > dock.left && r.x < dock.right
-                        if (r.onDock && span != null) r.x = r.x.coerceIn(span.start, span.endInclusive)
+                        if (r.onDock && span != null && span.start <= span.endInclusive) r.x = r.x.coerceIn(span.start, span.endInclusive)
                         r.behind = !r.onDock
                         r.y = if (r.onDock) dock.top else floorY()
                     }
@@ -401,7 +414,7 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
                             r.rot += (0f - r.rot) * (dt * 8f).coerceAtMost(1f)
                             val dx = r.tx - r.x
                             if (abs(dx) > 1.5f) r.dir = if (dx > 0) 1f else -1f
-                            r.x += dx.coerceIn(-r.speed * dt, r.speed * dt)
+                            val stepMax = abs(r.speed * dt); r.x += dx.coerceIn(-stepMax, stepMax)
                             r.hopPh += dt * r.hopRate
                             r.hop = abs(sin(r.hopPh * PI.toFloat())) * r.hopH
                             r.y = if (r.onDock && !DockBounds.rect.isEmpty) DockBounds.rect.top else floorY()
@@ -475,8 +488,8 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
                                 val t = System.nanoTime()
                                 val dts = ((t - lastT) / 1e9f).coerceAtLeast(0.004f)
                                 lastT = t
-                                r.x = (r.x + drag.x).coerceIn(sizePx / 2f, wPx - sizePx / 2f)
-                                r.y = (r.y + drag.y).coerceIn(sizePx, hPx)
+                                r.x = (r.x + drag.x).coerceIn(sizePx / 2f, maxOf(sizePx / 2f, wPx - sizePx / 2f))
+                                r.y = (r.y + drag.y).coerceIn(sizePx, maxOf(sizePx, hPx))
                                 if (ticks.moved(r.x, r.y, t / 1_000_000L)) {
                                     HapticManager.trigger(context, haptics, HapticType.TICK)
                                 }
@@ -524,7 +537,7 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, if (r.mode == CatMode.AIR || r.mode == CatMode.HELD) 0.5f else 1f)
                     },
             ) {
-                Image(painterResource(r.skin.art), null, Modifier.fillMaxSize(),
+                Image(skinPainter(r.skin), null, Modifier.fillMaxSize(),
                     alignment = if (r.side) Alignment.CenterStart else Alignment.CenterEnd, contentScale = ContentScale.Crop)
             }
             val say = r.say
@@ -736,7 +749,7 @@ fun Crumbleable(id: String, content: @Composable () -> Unit) {
         var last = 0L
         while (true) {
             withFrameNanos { now ->
-                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.04f)
+                val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.04f)
                 last = now
                 val since = (System.currentTimeMillis() - lastStrong) / 1000f
                 if (since < 0.35f) strong[0] += dt else if (since > 0.9f) strong[0] = (strong[0] - dt * 1.5f).coerceAtLeast(0f)

@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -128,8 +129,14 @@ import net.nexus.app.vpn.VpnStatus
 /** Home screen: logo, power button, status, server card, speed + ping tiles. */
 @Composable
 fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> Unit) {
-    val providers by vm.providers.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    // "Small" button = the compact home (server list + connect bar). The wide layout already shows
+    // the servers next to the button, so it keeps the button there.
+    if (settings.buttonSize == net.nexus.app.data.ButtonSize.COMPACT && !LocalWideLayout.current) {
+        CompactHome(vm, onToggle)
+        return
+    }
+    val providers by vm.providers.collectAsStateWithLifecycle()
     val status by VpnState.status.collectAsStateWithLifecycle()
     val activeId by VpnState.serverId.collectAsStateWithLifecycle()
     val speed by vm.speedMbps.collectAsStateWithLifecycle()
@@ -250,6 +257,18 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
         val dropOnTop = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS && LiquidBackdrop.supported &&
             settings.appTheme != AppTheme.SECRET_RGB
         var slotPos by remember { mutableStateOf(Offset.Zero) }
+        // Wide layout (tablet, phone on its side, Quest window): servers sit in the next pane. On a short
+        // window (landscape phone) only the button and status are left here and the button shrinks.
+        val wide = LocalWideLayout.current
+        val windowH = LocalConfiguration.current.screenHeightDp
+        val shortWindow = wide && windowH < 560
+        val buttonSize = if (shortWindow) (windowH * 0.5f).coerceIn(140f, 220f).dp else 252.dp
+        val dropButtonSize = buttonSize * (240f / 252f)
+        // Off, the button rests a little smaller; turning on it grows to full size (every style)
+        val onScale by animateFloatAsState(
+            if (connected || connecting) 1f else 0.9f,
+            spring(dampingRatio = 0.6f, stiffness = 300f), label = "btnOnScale",
+        )
         Column(
             Modifier.fillMaxSize()
                 .then(if (dropOnTop) Modifier.liquidHomeSource() else Modifier)
@@ -259,13 +278,12 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             // Adaptive: shorter phones get a smaller power button so nothing slides under the bottom bar.
             // Same grid in every style (owner's rule): only materials/colours differ.
             // Same grid with either bar (owner): the compact bar only trims the bottom gap a little
-            val buttonSize = 252.dp
-            Spacer(Modifier.height(32.dp))
-            Box(Modifier.crumbly()) { Header() }
+            Spacer(Modifier.height(if (shortWindow) 8.dp else 32.dp))
+            if (!shortWindow) Box(Modifier.crumbly()) { Header() }
             Spacer(Modifier.weight(1f))
             if (dropOnTop) Box(Modifier.size(buttonSize).onGloballyPositioned { c ->
                 val p = c.positionInRoot(); slotPos = Offset(p.x - rootPos[0], p.y - rootPos[1])
-            }) else Box(Modifier.crumbly()) { PowerButton(
+            }) else Box(Modifier.crumbly().graphicsLayer { scaleX = onScale; scaleY = onScale }) { PowerButton(
                 status = status, isSecretRgb = settings.appTheme == AppTheme.SECRET_RGB, buttonSize = buttonSize,
                 m3Shape = ButtonShapes.pickable(settings.m3ButtonShape), glassShape = settings.glassButtonShape, pressEffect = settings.pressEffect,
             ) {
@@ -279,7 +297,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             }
             Spacer(Modifier.weight(1f))
             // the server card and tiles reach further to the sides than the rest of the column
-            Column(Modifier.fillMaxWidth().padding(horizontal = 0.dp).layout { m, c ->
+            if (!shortWindow) Column(Modifier.fillMaxWidth().padding(horizontal = 0.dp).layout { m, c ->
                 val extra = 10.dp.roundToPx()
                 val p = m.measure(c.copy(minWidth = c.maxWidth + extra * 2, maxWidth = c.maxWidth + extra * 2))
                 layout(c.maxWidth, p.height) { p.place(-extra, 0) }
@@ -335,11 +353,13 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             // Room for the bottom bar. Floating docks (Material You / Liquid Glass) sit higher than
             // Fluent's edge bar, so they need extra clearance to keep a clean gap above them.
             val fluentBar = NX.style == net.nexus.app.data.DesignStyle.FLUENT
-            Spacer(Modifier.height(if (settings.navCompact) (if (fluentBar) 104.dp else 126.dp) else if (fluentBar) 112.dp else 134.dp))
+            if (wide) Spacer(Modifier.navigationBarsPadding().height(if (shortWindow) 12.dp else 24.dp))
+            else Spacer(Modifier.height(if (settings.navCompact) (if (fluentBar) 104.dp else 126.dp) else if (fluentBar) 112.dp else 134.dp))
         }
 
         if (dropOnTop) Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(slotPos.x.toInt(), slotPos.y.toInt()) }.crumbly()
+                .graphicsLayer { scaleX = onScale; scaleY = onScale }
         ) {
             val fxClick = {
                 HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE)
@@ -354,7 +374,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                 }, tween(350), label = "dropIconTint",
             )
             LiquidDropButton(
-                status = status, buttonSize = 240.dp, iconTint = tint, pressEffect = settings.pressEffect,
+                status = status, buttonSize = dropButtonSize, iconTint = tint, pressEffect = settings.pressEffect,
                 kind = DropKind.fromId(settings.glassButtonShape), source = LiquidBackdrop.home, onClick = fxClick,
             )
         }
@@ -1360,7 +1380,7 @@ private fun rememberPowerButtonAnim(active: Boolean): PowerButtonAnim {
  */
 @Composable
 private fun ExpressivePowerShape(connected: Boolean, connecting: Boolean, angle: Float, pulse: Float, shapeId: String = "cookie12") {
-    val radii = rememberShapeMorph(shapeId)
+    val radii = rememberShapeMorph(shapeId, active = connected || connecting)
     val fill by animateColorAsState(
         when {
             // a touch softer than pure primary: on the white theme a solid white cookie out-shouted the screen

@@ -106,6 +106,19 @@ enum class SplitMode { OFF, BYPASS, ONLY }
 
 enum class HapticIntensity { OFF, LIGHT, MEDIUM, STRONG }
 
+/**
+ * Home screen layout ("Компоновка"). NORMAL: the big power button. COMPACT: the server list on top
+ * and a connect bar at the bottom (no separate Servers tab). The 5.2 test builds also had a "large"
+ * button; it was dropped and reads as NORMAL.
+ */
+enum class ButtonSize(val id: String) {
+    NORMAL("normal"), COMPACT("compact");
+
+    companion object {
+        fun fromId(id: String?): ButtonSize = entries.firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
 enum class AppTheme(val id: String, val title: String) {
     HOME_SCREEN("home_screen", "Home Screen"),
     BASE("base", "Base"),
@@ -226,6 +239,14 @@ data class Settings(
     val glassButtonShape: String = "drop",
     /** Press effect of the power button: M3 shape burst, glass shock wave, Fluent ring. */
     val pressEffect: Boolean = true,
+    /** Home screen layout (COMPACT = server list + connect bar). */
+    val buttonSize: ButtonSize = ButtonSize.NORMAL,
+    /** Own photo behind the interface: 0 = none, otherwise the save time (new value = reload). */
+    val bgPhotoVer: Long = 0L,
+    /** Blur of the background photo, 0..40 dp. */
+    val bgPhotoBlur: Int = 18,
+    /** Darkening over the background photo, 0..85 %. */
+    val bgPhotoDim: Int = 45,
     /** Material 3 shapes drifting behind the content (0 = off, up to 8). */
     val bgShapes: Int = 4,
 )

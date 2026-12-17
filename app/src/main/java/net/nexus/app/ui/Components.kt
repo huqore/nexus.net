@@ -499,7 +499,9 @@ fun BoundProviderCard(vm: MainViewModel, p: Provider, selectedId: String?, refre
 
 // ---------------------------------------------------------------- bottom bar
 
-private val NavTabs = listOf(Tab.CONNECT, Tab.SERVERS, Tab.SETTINGS)
+/** Bottom bar tabs. The compact home (server list + connect bar) drops the Servers tab. */
+internal val navTabsState = androidx.compose.runtime.mutableStateOf(listOf(Tab.CONNECT, Tab.SERVERS, Tab.SETTINGS))
+private val NavTabs: List<Tab> get() = navTabsState.value
 
 /** 0 = the tab drop is at rest, 1 = it is moving / held. The screen uses it for a tiny blur. */
 object NavMotion {
@@ -655,9 +657,11 @@ fun FloatingNavBar(
     val highlighted = if (dragging) NavTabs[kotlin.math.round(dragPos).toInt().coerceIn(0, NavTabs.size - 1)] else selected
 
     val items: @Composable RowScope.() -> Unit = {
-        NavItem(Tab.CONNECT, Icons.Filled.Home, R.string.tab_connect, highlighted, onSelect, cp)
-        NavItem(Tab.SERVERS, Icons.Filled.Dns, R.string.tab_servers, highlighted, onSelect, cp)
-        NavItem(Tab.SETTINGS, Icons.Filled.Settings, R.string.tab_settings, highlighted, onSelect, cp)
+        for (t in NavTabs) when (t) {
+            Tab.CONNECT -> NavItem(Tab.CONNECT, Icons.Filled.Home, R.string.tab_connect, highlighted, onSelect, cp)
+            Tab.SERVERS -> NavItem(Tab.SERVERS, Icons.Filled.Dns, R.string.tab_servers, highlighted, onSelect, cp)
+            Tab.SETTINGS -> NavItem(Tab.SETTINGS, Icons.Filled.Settings, R.string.tab_settings, highlighted, onSelect, cp)
+        }
     }
     // Floating docks get narrower in compact mode (an island, not a full-width bar)
     val dockSide = 36.dp * cp

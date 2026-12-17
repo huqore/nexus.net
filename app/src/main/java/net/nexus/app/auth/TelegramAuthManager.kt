@@ -441,14 +441,42 @@ object TelegramAuthManager {
         }
     }
 
-    suspend fun catShop(user: TelegramUser, skinId: String? = null, days: Int = 0): JSONObject? =
+    /** Cat-rabbit market: [action] is state, buy, open or sell; prices are subscription hours. */
+    suspend fun catShop(user: TelegramUser, action: String = "state", skinId: String? = null,
+                        box: String? = null, hours: Int = 0): JSONObject? =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("telegramId", user.telegramId).put("username", user.cleanUsername)
-                .put("action", if (skinId == null) "state" else "buy")
-            if (skinId != null) body.put("skin", skinId).put("expectedDays", days)
+                .put("action", action)
+            if (skinId != null) body.put("skin", skinId)
+            if (box != null) body.put("box", box)
+            if (action != "state") body.put("expectedHours", hours)
             httpPost("/api/v1/client/cat-skins", body.toString(), appToken = user.appToken)
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
         }
+
+    /** Cat-rabbit market settings (prices, odds, skins); null when no domain answers. */
+    suspend fun catMarket(): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching { JSONObject(httpGet("/api/v1/client/cat-market")) }.getOrNull()
+    }
+
+    /** Skin art the server added ([version] busts the cache); null on any failure. */
+    suspend fun catArt(id: String, version: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            net.nexus.app.vpn.TunnelRoute.directThenTunnel { proxy ->
+                if (proxy == null) ApiHosts.ensureFastest(::probeHost)
+                ApiHosts.withFallback { host ->
+                    val request = Request.Builder().url("https://$host/api/v1/client/cat-market/img/$id?v=$version")
+                        .header("User-Agent", "nexus.net-app/${net.nexus.app.BuildConfig.VERSION_NAME} (Android)").get().build()
+                    clientFor(proxy).newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) error("HTTP ${response.code}")
+                        val body = response.body ?: error("empty")
+                        if (body.contentLength() > 2_000_000) error("too large")
+                        body.bytes().also { if (it.size > 2_000_000) error("too large") }
+                    }
+                }
+            }
+        }.getOrNull()
+    }
 
     /** Casino state (GET) for the Memes tab; null when the server is unreachable or refuses. */
     suspend fun casinoState(telegramId: Long, appToken: String): JSONObject? = withContext(Dispatchers.IO) {
@@ -465,6 +493,32 @@ object TelegramAuthManager {
     private fun clientFor(proxy: java.net.Proxy?): OkHttpClient =
         if (proxy == null) authHttpClient
         else authHttpClient.newBuilder().proxy(proxy).callTimeout(20, TimeUnit.SECONDS).build()
+
+    /**
+     * Sends a bug report to support. Signed-in users get it as a support ticket (answer comes in the bot);
+     * without an account it still reaches support. False when no domain answered or the server refused.
+     */
+    /** Result of [sendBugReport]: sent, failed, or refused for [waitSec] more seconds (one report per 7 min). */
+    sealed class BugSend { object Sent : BugSend(); object Failed : BugSend(); data class Cooldown(val waitSec: Int) : BugSend() }
+
+    suspend fun sendBugReport(user: TelegramUser?, hwid: String, comment: String, headline: String, report: String): BugSend =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().apply {
+                put("telegramId", user?.telegramId ?: 0L)
+                put("username", user?.cleanUsername.orEmpty())
+                put("hwid", hwid)
+                put("comment", comment.take(2_000))
+                put("headline", headline.take(200))
+                put("report", report.take(60_000))
+            }.toString()
+            val resp = httpPost("/api/v1/client/bug-report", body, appToken = user?.appToken.orEmpty()) ?: return@withContext BugSend.Failed
+            val json = runCatching { JSONObject(resp) }.getOrNull() ?: return@withContext BugSend.Failed
+            when {
+                json.optBoolean("success", false) -> BugSend.Sent
+                json.optString("reason") == "cooldown" -> BugSend.Cooldown(json.optInt("waitSec", 420))
+                else -> BugSend.Failed
+            }
+        }
 
     /** GET [path] on the first reachable NEXUS domain; an HTTP error from a reachable domain is final. */
     private fun httpGet(path: String, timeoutMs: Int = 8_000, appToken: String = ""): String =
@@ -507,6 +561,8 @@ object TelegramAuthManager {
                 clientFor(proxy).newCall(request).execute().use { response ->
                     when {
                         response.isSuccessful -> response.body?.string()
+                        // bug-report cooldown: the body says how long to wait
+                        path == "/api/v1/client/bug-report" && response.code == 429 -> response.body?.string()
                         path == "/api/v1/client/cat-skins" && response.code == 403 ->
                             JSONObject().put("reason", "auth").toString()
                         else -> null

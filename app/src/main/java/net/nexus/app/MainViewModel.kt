@@ -556,6 +556,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFluentBloom(v: Int) = updateSettings { it.copy(fluentBloom = v.coerceIn(0, 5)) }
     fun setShootingLevel(v: Int) = updateSettings { it.copy(shootingLevel = v.coerceIn(0, 4)) }
     fun setNavCompact(on: Boolean) = updateSettings { it.copy(navCompact = on) }
+    fun setButtonSize(size: net.nexus.app.data.ButtonSize) = updateSettings { it.copy(buttonSize = size) }
+    fun setBgPhoto(ver: Long) = updateSettings { it.copy(bgPhotoVer = ver) }
+    fun setBgPhotoBlur(v: Int) = updateSettings { it.copy(bgPhotoBlur = v.coerceIn(0, 40)) }
+    fun setBgPhotoDim(v: Int) = updateSettings { it.copy(bgPhotoDim = v.coerceIn(0, 85)) }
     fun setM3ButtonShape(id: String) = updateSettings { it.copy(m3ButtonShape = id) }
     fun setGlassButtonShape(id: String) = updateSettings { it.copy(glassButtonShape = id) }
     fun setPressEffect(on: Boolean) = updateSettings { it.copy(pressEffect = on) }
@@ -579,7 +583,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * server are not included (they belong to the account, not to the device).
      */
     fun exportSettingsJson(): String {
-        val s = settings.value.copy(selectedServerId = null)
+        val s = settings.value.copy(selectedServerId = null, bgPhotoVer = 0L) // photos stay on this phone
         return org.json.JSONObject()
             .put("type", SETTINGS_FILE_TYPE)
             .put("version", 1)

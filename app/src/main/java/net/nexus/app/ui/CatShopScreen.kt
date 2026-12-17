@@ -38,10 +38,10 @@ import net.nexus.app.ui.AppLang.t
 import kotlin.math.roundToInt
 
 @Composable
-private fun Pet(skin: CatSkin, size: Dp, side: Boolean = false, flip: Boolean = false) {
+internal fun Pet(skin: CatSkin, size: Dp, side: Boolean = false, flip: Boolean = false) {
     val zoom = if (skin == CatSkin.PLAIN) 1.17f else 1f
     Image(
-        painterResource(skin.art), null,
+        skinPainter(skin), null,
         Modifier.size(size).graphicsLayer { scaleX = if (flip) -zoom else zoom; scaleY = zoom },
         alignment = if (side) Alignment.CenterStart else Alignment.CenterEnd,
         contentScale = ContentScale.Crop,
@@ -49,9 +49,14 @@ private fun Pet(skin: CatSkin, size: Dp, side: Boolean = false, flip: Boolean = 
 }
 
 @Composable
-private fun PetStage(pack: CatPack, enabled: Boolean) {
+internal fun PetStage(pack: CatPack, enabled: Boolean) {
     val (count, _, level, speech) = pack
-    val skins = pack.runners()
+    // more picks than runners: the window slides, so the preview shows them taking turns
+    var shift by remember(pack.selected, count) { mutableIntStateOf(0) }
+    LaunchedEffect(pack.selected, count) {
+        if (pack.selected.size > count) while (true) { delay(ROTATE_MS / 3); shift++ }
+    }
+    val skins = pack.runners(shift)
     val scale = when (pack.size) { 0 -> .74f; 2 -> 1.18f; else -> 1f }
     val stageHeight = when (count) { in 4..5 -> 84.dp; MAX_CATS -> 154.dp; else -> 130.dp }
     val lines = pack.selected.flatMap { it.phrases(AppLang.isRu()) }
@@ -130,7 +135,7 @@ private fun PetStage(pack: CatPack, enabled: Boolean) {
 }
 
 @Composable
-private fun PetToggle(enabled: Boolean, change: (Boolean) -> Unit) {
+internal fun PetToggle(enabled: Boolean, change: (Boolean) -> Unit) {
     val touch = remember { MutableInteractionSource() }
     Box(
         Modifier.sizeIn(minWidth = 52.dp, minHeight = 48.dp)
@@ -219,7 +224,7 @@ private fun PetChoice(icon: ImageVector, label: String, choices: List<String>, i
 }
 
 @Composable
-private fun PetControls(pack: CatPack, update: (CatPack) -> Unit) {
+internal fun PetControls(pack: CatPack, update: (CatPack) -> Unit) {
     Section(title = null) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,239 +251,5 @@ private fun PetControls(pack: CatPack, update: (CatPack) -> Unit) {
                 update(pack.copy(speech = it))
             }
         }
-    }
-}
-
-@Composable
-private fun SkinGrid(items: List<CatSkin>, pack: CatPack, mine: Boolean, select: (CatSkin) -> Unit) {
-    val gap = if (NX.style == DesignStyle.MATERIAL3) 5.dp else 8.dp
-    val shape = nxCardShape(16.dp)
-    val color = if (NX.style == DesignStyle.LIQUID_GLASS) Ios.cell else NX.card
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth / LocalDensity.current.fontScale >= 340.dp) 3 else 2
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            items.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap), modifier = Modifier.height(IntrinsicSize.Min)) {
-                    row.forEach { skin ->
-                        val n = pack.runners().count { it == skin }
-                        val active = n > 0
-                        val full = mine && !active && pack.selected.size >= MAX_CATS
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
-                            .background(if (active) NX.selectedFill else color)
-                            .then(if (active) Modifier.border(1.dp, NX.accentLight, shape) else Modifier.nxBorder(shape))
-                            .semantics { if (mine) selected = active }
-                            .clickable(enabled = !full && (!active || pack.selected.size > 1)) { select(skin) }) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Pet(skin, if (mine) 68.dp else 84.dp)
-                                Spacer(Modifier.height(6.dp))
-                                Text(skin.title, color = NX.text, fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                                val action = when {
-                                    active -> "× $n"
-                                    full -> t("Лимит 6", "Limit 6")
-                                    mine -> t("Добавить", "Add")
-                                    else -> skin.price
-                                }
-                                Text(action, color = NX.accentLight, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                            if (active) Icon(Icons.Rounded.CheckCircle, null, tint = NX.accentLight,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp))
-                        }
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-internal data class ShopStatus(val busy: Boolean = false, val reason: String? = null, val days: Int? = null)
-
-private fun shopMessage(reason: String?) = when (reason) {
-    "auth" -> t("Войдите в аккаунт заново", "Sign in again")
-    "trial" -> t("Покупки недоступны на пробной подписке", "Purchases are unavailable during a trial")
-    "no_sub" -> t("Нужна своя активная подписка", "An active personal subscription is required")
-    "too_few_days" -> t("После покупки должен остаться хотя бы день", "At least one day must remain after purchase")
-    "panel" -> t("Покупка отклонена. Дни не списаны", "Purchase declined. No days deducted")
-    "pending" -> t("Проверяем списание. Повторно платить не нужно", "Checking the purchase. No need to pay again")
-    "busy" -> t("Дождитесь завершения операции", "Another transaction is in progress")
-    "price" -> t("Цена изменилась. Обновите приложение", "Price changed. Update the app")
-    else -> t("Нет связи с магазином", "Shop unavailable")
-}
-
-@Composable
-internal fun SkinDetails(skin: CatSkin, state: ShopStatus, onTry: () -> Unit, onMix: (() -> Unit)?, onBuy: () -> Unit) {
-    val reason = state.reason ?: if ((state.days ?: 0) <= skin.days) "too_few_days" else null
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(skin.title, color = NX.text, fontWeight = FontWeight.Bold, fontSize = 23.sp)
-        Image(painterResource(skin.art), skin.title, Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(2f))
-        val shape = if (NX.style == DesignStyle.FLUENT) nxCardShape(8.dp) else CircleShape
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = NX.accent)
-        else if (reason != null) Text(shopMessage(reason), color = NX.muted, textAlign = TextAlign.Center)
-        Button(onClick = onBuy, enabled = !state.busy && reason == null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = shape,
-            colors = ButtonDefaults.buttonColors(containerColor = NX.accent, contentColor = NX.onAccent)) {
-            Text(t("Купить за ${skin.price}", "Buy for ${skin.price}"), fontWeight = FontWeight.Bold)
-        }
-        TextButton(onClick = onTry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(t("Примерить бесплатно", "Try on for free"), color = NX.accentLight)
-        }
-        if (onMix != null) OutlinedButton(onClick = onMix, shape = shape, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(t("Примерить вместе", "Try on together"), color = NX.accentLight)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun CatShopContent(
-    pack: CatPack, owned: Set<CatSkin>, enabled: Boolean, status: ShopStatus,
-    onBack: () -> Unit, toggle: (Boolean) -> Unit, update: (CatPack) -> Unit,
-    reload: () -> Unit, buy: (CatSkin) -> Unit, bottom: Dp = 120.dp,
-) {
-    var detail by remember { mutableStateOf<CatSkin?>(null) }
-    var fitting by remember { mutableStateOf<List<CatSkin>?>(null) }
-    var purchase by remember { mutableStateOf<CatSkin?>(null) }
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val preview = fitting
-    val current = if (preview != null) pack.copy(count = maxOf(pack.count, preview.size), selected = preview) else pack
-    fun tryOn(skins: List<CatSkin>) {
-        detail = null
-        fitting = skins
-        scope.launch { scroll.animateScrollTo(0) }
-    }
-    fun leave() { if (fitting != null) fitting = null else onBack() }
-    BackHandler(enabled = preview != null) { leave() }
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll)
-            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = bottom),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            SubscreenHeader(t("Котокролы", "Cat-rabbits"), ::leave)
-            Box(Modifier.align(Alignment.TopEnd)) { PetToggle(enabled, toggle) }
-        }
-        PetStage(current, enabled || preview != null)
-        Row(Modifier.padding(bottom = 10.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (preview != null) Icons.Rounded.Visibility else Icons.Rounded.CheckCircle, null,
-                tint = NX.accentLight, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(6.dp))
-            val title = current.selected.singleOrNull()?.title ?: if (preview != null) t("Примерка", "Preview")
-                else t("Смешанные скины", "Mixed skins")
-            Text(title, color = NX.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            if (preview != null) TextButton(onClick = { fitting = null }) {
-                Text(t("Снять", "Take off"), color = NX.accentLight)
-            }
-        }
-        PetControls(current) { next ->
-            if (preview == null) update(next)
-            else {
-                if (next.count != current.count) fitting = preview.take(next.count)
-                // Never persist an unowned skin or an automatic increase for a temporary fitting.
-                update(next.copy(selected = pack.selected, count = if (next.count == current.count) pack.count else next.count))
-            }
-        }
-        if (owned.size > 1) {
-            ShopHeading(t("Мои скины", "My skins"), t("Выберите один или несколько", "Choose one or more"))
-            SkinGrid(CatSkin.entries.filter { it in owned }, pack, true) {
-                fitting = null
-                update(pack.toggle(it))
-            }
-        }
-        val available = CatSkin.entries.filterNot { it in owned }
-        if (available.isNotEmpty()) {
-            ShopHeading(t("Магазин скинов", "Skin shop"), t("Цены в днях подписки", "Prices in subscription days"))
-            if (status.busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 10.dp), color = NX.accent)
-            else if (status.reason != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(shopMessage(status.reason), Modifier.weight(1f), color = NX.muted, fontSize = 14.sp)
-                    IconButton(onClick = reload) { Icon(Icons.Rounded.Refresh, t("Обновить", "Refresh"), tint = NX.accentLight) }
-                }
-            }
-            SkinGrid(available, pack, false) { detail = it }
-        }
-    }
-    detail?.let { skin ->
-        ModalBottomSheet(onDismissRequest = { detail = null }, containerColor = NX.bg,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-                SkinDetails(skin, status, onTry = { tryOn(listOf(skin)) },
-                    onMix = if (skin in current.selected || current.selected.size >= MAX_CATS) null else ({ tryOn(current.selected + skin) }),
-                    onBuy = { detail = null; purchase = skin })
-            }
-        }
-    }
-    purchase?.let { skin ->
-        AlertDialog(onDismissRequest = { purchase = null },
-            title = { Text(t("Купить «${skin.title}»?", "Buy ${skin.title}?")) },
-            text = { Text(t("Стоимость — ${skin.price} подписки. Скин останется на аккаунте навсегда.",
-                "Your subscription will be shortened by ${skin.price}. The skin is yours permanently.")) },
-            confirmButton = { TextButton(enabled = !status.busy, onClick = {
-                purchase = null
-                fitting = null
-                buy(skin)
-            }) { Text(t("Купить", "Buy")) } },
-            dismissButton = { TextButton(onClick = { purchase = null }) { Text(t("Отмена", "Cancel")) } })
-    }
-}
-
-@Composable
-private fun ShopHeading(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp)) {
-        Text(title, color = NX.text, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-        Text(subtitle, color = NX.muted2, fontSize = 13.sp)
-    }
-}
-
-@Composable
-internal fun CatShopScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val cats = LocalCats.current ?: return
-    val current by vm.telegramUser.collectAsStateWithLifecycle()
-    val user = current ?: return
-    DisposableEffect(cats) {
-        cats.shopVisible = true
-        onDispose { cats.shopVisible = false }
-    }
-    key(cats) {
-        var status by remember { mutableStateOf(ShopStatus(busy = true)) }
-        val scope = rememberCoroutineScope()
-        suspend fun request(skin: CatSkin?) {
-            if (user.appToken.isBlank()) {
-                status = ShopStatus(reason = "auth")
-                return
-            }
-            status = ShopStatus(busy = true)
-            val result = TelegramAuthManager.catShop(user, skin?.id, skin?.days ?: 0)
-            val list = result?.optJSONArray("owned")
-            if (list != null) {
-                val ids = (0 until list.length()).map { list.optString(it) }
-                cats.sync(CatSkin.entries.filter { it.id in ids }.toSet())
-            }
-            val reason = result?.optString("reason")?.takeIf { it.isNotBlank() }
-            status = ShopStatus(reason = reason ?: if (list == null) "offline" else null,
-                days = result?.optInt("days", 0))
-            if (skin != null && skin in cats.owned) {
-                android.widget.Toast.makeText(context,
-                    t("«${skin.title}» теперь в «Моих скинах»", "${skin.title} is now in My skins"),
-                    android.widget.Toast.LENGTH_SHORT).show()
-                vm.syncTelegramSubscription(quiet = true)
-            }
-        }
-        LaunchedEffect(Unit) { request(null) }
-        CatShopContent(cats.pack, cats.owned, Memes.cats, status, onBack, Memes::updateCats,
-            { next ->
-                if (next.level != cats.pack.level) {
-                    HapticManager.trigger(context, vm.settings.value.hapticIntensity, HapticType.TICK)
-                }
-                cats.update(next)
-            },
-            reload = { if (!status.busy) scope.launch { request(null) } },
-            buy = { if (!status.busy) scope.launch { request(it) } })
     }
 }

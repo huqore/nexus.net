@@ -281,7 +281,8 @@ private fun CasinoSection(vm: MainViewModel) {
             Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(AppLang.t("Ставка", "Stake"), fontSize = 13.sp, color = if (m3) NX.md3.onSurfaceVariant else NX.muted2)
                 NxChoiceGroup(
-                    options = listOf(1, 3, 5, 7),
+                    options = state?.optJSONArray("allStakes")?.let { a -> (0 until a.length()).map { a.optInt(it) } }
+                        ?.filter { it > 0 }?.takeIf { it.isNotEmpty() } ?: listOf(1, 3, 5, 7),
                     selected = stake,
                     onSelect = { stake = it; HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK) },
                     enabled = { it in stakes && !spinning },
@@ -291,7 +292,9 @@ private fun CasinoSection(vm: MainViewModel) {
                         color = androidx.compose.material3.LocalContentColor.current)
                 }
             }
-            CasinoOdds(stake, fluent)
+            val odds = state?.optJSONObject("odds")?.let { o -> o.keys().asSequence().associateWith { o.optInt(it) } }
+                ?.takeIf { it.values.sum() == 10_000 } ?: DefaultCasinoOdds
+            CasinoOdds(stake, fluent, odds, state?.optInt("jackpotDays", 30) ?: 30)
             Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = { spin() },
@@ -372,19 +375,26 @@ private fun Reel(pos: Float, modifier: Modifier) {
     }
 }
 
+internal val DefaultCasinoOdds = mapOf("jackpot" to 100, "x5" to 300, "x3" to 1000, "x2" to 1600, "x1" to 3000, "lose" to 4000)
+
 @Composable
-internal fun CasinoOdds(stake: Int, fluent: Boolean) {
-    // Net change in subscription days. Odds must match lib/casino.ts.
+internal fun CasinoOdds(stake: Int, fluent: Boolean, odds: Map<String, Int> = DefaultCasinoOdds, jackpot: Int = 30) {
+    // Net change in subscription days. Odds and the jackpot come from the server (casino-config.json).
+    fun pct(o: String): String {
+        val v = (odds[o] ?: 0) / 100.0
+        val s = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString().trimEnd('0')
+        return (if (AppLang.isRu()) s.replace('.', ',') else s) + "%"
+    }
     Column(
         Modifier.fillMaxWidth()
             .then(if (fluent) Modifier.clip(RoundedCornerShape(18.dp)).background(NX.chip.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 10.dp) else Modifier.nxSegment()),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        PayRow(4, AppLang.t("Джекпот", "Jackpot"), "+30 ${daysWord(30)}", "1%", NX.yellow)
-        PayRow(3, "x5", "+${stake * 4} ${daysWord(stake * 4)}", "3%", NX.green)
-        PayRow(2, "x3", "+${stake * 2} ${daysWord(stake * 2)}", "10%", NX.green)
-        PayRow(1, "x2", "+$stake ${daysWord(stake)}", "16%", NX.green)
-        PayRow(0, AppLang.t("Возврат", "Refund"), AppLang.t("ставка цела", "stake kept"), "30%", NX.text)
-        PayRow(-1, AppLang.t("Мимо", "Miss"), "−$stake ${daysWord(stake)}", "40%", NX.red)
+        PayRow(4, AppLang.t("Джекпот", "Jackpot"), "+$jackpot ${daysWord(jackpot)}", pct("jackpot"), NX.yellow)
+        PayRow(3, "x5", "+${stake * 4} ${daysWord(stake * 4)}", pct("x5"), NX.green)
+        PayRow(2, "x3", "+${stake * 2} ${daysWord(stake * 2)}", pct("x3"), NX.green)
+        PayRow(1, "x2", "+$stake ${daysWord(stake)}", pct("x2"), NX.green)
+        PayRow(0, AppLang.t("Возврат", "Refund"), AppLang.t("ставка цела", "stake kept"), pct("x1"), NX.text)
+        PayRow(-1, AppLang.t("Мимо", "Miss"), "−$stake ${daysWord(stake)}", pct("lose"), NX.red)
     }
 }

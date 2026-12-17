@@ -18,6 +18,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,6 +67,9 @@ class MainActivity : AppCompatActivity() {
                 showStars = settings.showStars,
                 bgShapes = settings.bgShapes,
                 fluentBloom = settings.fluentBloom,
+                bgPhotoVer = settings.bgPhotoVer,
+                bgPhotoBlur = settings.bgPhotoBlur,
+                bgPhotoDim = settings.bgPhotoDim,
             ) {
                 val ctx = LocalContext.current
                 var tab by rememberSaveable { mutableStateOf(Tab.CONNECT) }
@@ -72,6 +83,8 @@ class MainActivity : AppCompatActivity() {
                 val cats = remember(tgUser?.telegramId, tgUser?.appToken) {
                     tgUser?.let { CatPreferences(ctx, it) }
                 }
+                // market settings from the server: new skins, prices and odds without an update
+                LaunchedEffect(Unit) { runCatching { net.nexus.app.ui.CatCatalog.refresh(ctx) } }
 
                 fun startVpn() {
                     val id = settings.selectedServerId ?: net.nexus.app.data.Store.AUTO_SERVER_ID
@@ -164,9 +177,66 @@ class MainActivity : AppCompatActivity() {
                     (ctx as? android.app.Activity)?.moveTaskToBack(true)
                 }
 
-                Box(Modifier.fillMaxSize()) {
+                // After a crash, ANR or memory kill: offer to send the report (once per incident)
+                var crashReport by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    crashReport = withContext(kotlinx.coroutines.Dispatchers.IO) { net.nexus.app.diag.Diag.hasUnseenProblem(ctx) }
+                }
+
+                // Compact home has the server list built in: no Servers tab in the bottom bar
+                val compactHome = settings.buttonSize == net.nexus.app.data.ButtonSize.COMPACT
+                LaunchedEffect(compactHome) {
+                    navTabsState.value = if (compactHome) listOf(Tab.CONNECT, Tab.SETTINGS) else listOf(Tab.CONNECT, Tab.SERVERS, Tab.SETTINGS)
+                }
+
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val wide = maxWidth >= WideLayoutMinWidth
+                    LaunchedEffect(wide, compactHome, tab) { if (!wide && compactHome && tab == Tab.SERVERS) tab = Tab.CONNECT }
+                    // landscape phone: a short window, the servers pane drops its big title
+                    val shortWindow = maxHeight < 560.dp
                     if (tgUser == null) {
                         OnboardingScreen(vm = vm)
+                    } else if (wide) {
+                        // Tablet, foldable, phone on its side, Quest window: rail + button and servers side by side
+                        CompositionLocalProvider(LocalWideLayout provides true) {
+                            Row(Modifier.fillMaxSize().displayCutoutPadding()) {
+                                WideNavRail(
+                                    homeSelected = tab != Tab.SETTINGS,
+                                    onHome = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK); tab = Tab.CONNECT },
+                                    onSettings = {
+                                        HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK)
+                                        if (tab == Tab.SETTINGS) settingsHome++
+                                        tab = Tab.SETTINGS
+                                    },
+                                )
+                                Crossfade(targetState = tab == Tab.SETTINGS, label = "wideTab", modifier = Modifier.weight(1f).fillMaxHeight()) { onSettings ->
+                                    if (onSettings) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                            Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+                                                CompositionLocalProvider(LocalCats provides cats) {
+                                                    SettingsScreen(vm, homeSignal = settingsHome)
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Row(Modifier.fillMaxSize().glassSource(zIndex = 1f).liquidSceneSource()) {
+                                            Box(Modifier.weight(0.9f).fillMaxHeight()) {
+                                                Crumbleable("home") { ConnectScreen(vm, onToggle = ::toggleVpn, onAddServers = { }) }
+                                            }
+                                            Box(Modifier.weight(1.1f).fillMaxHeight().navigationBarsPadding()) {
+                                                Crumbleable("servers") {
+                                                    ServersScreen(
+                                                        vm,
+                                                        header = if (shortWindow) ServersHeader.NONE else ServersHeader.TITLE,
+                                                        bottomPad = 16.dp,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         AnimatedContent(
                             targetState = tab,
@@ -226,6 +296,7 @@ class MainActivity : AppCompatActivity() {
                         LagsOverlay(onCloseApp = { finish() })
                     }
                     UpdateDialog(state = updateState, vm = vm, onConnect = ::toggleVpn)
+                    if (crashReport) BugReportDialog(user = tgUser, afterCrash = true, onDismiss = { crashReport = false })
                     TelegramAuthDialog(state = tgAuthState, vm = vm)
                 }
             }

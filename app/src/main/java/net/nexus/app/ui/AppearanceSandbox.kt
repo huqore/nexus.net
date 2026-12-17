@@ -1,5 +1,9 @@
 package net.nexus.app.ui
 
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -126,12 +130,16 @@ fun AppearanceSandbox(
                 Spot.BUTTON -> ButtonPanel(settings, onShape = { id ->
                     tick()
                     if (settings.designStyle == DesignStyle.LIQUID_GLASS) vm.setGlassButtonShape(id) else vm.setM3ButtonShape(id)
-                }, onEffect = { tick(); vm.setPressEffect(it); if (it) fx.fire() })
+                }, onEffect = { tick(); vm.setPressEffect(it); if (it) fx.fire() }, onSize = { tick(); vm.setButtonSize(it) })
                 Spot.NAV -> NavPanel(settings.navCompact) { tick(); vm.setNavCompact(it) }
-                Spot.BACKGROUND -> when (settings.designStyle) {
-                    DesignStyle.LIQUID_GLASS -> StarsPanel(settings, vm)
-                    DesignStyle.FLUENT -> BloomPanel(settings.fluentBloom) { tick(); vm.setFluentBloom(it) }
-                    else -> BgPanel(settings.bgShapes) { vm.setBgShapes(it) }
+                Spot.BACKGROUND -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PhotoBgPanel(settings, vm)
+                    // the style's own backdrop is only drawn without a photo
+                    if (settings.bgPhotoVer == 0L) when (settings.designStyle) {
+                        DesignStyle.LIQUID_GLASS -> StarsPanel(settings, vm)
+                        DesignStyle.FLUENT -> BloomPanel(settings.fluentBloom) { tick(); vm.setFluentBloom(it) }
+                        else -> BgPanel(settings.bgShapes) { vm.setBgShapes(it) }
+                    }
                 }
                 null -> Spacer(Modifier.height(0.dp))
             }
@@ -159,12 +167,14 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
             // tapping the empty background (not a framed part) opens the background settings
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSpot(Spot.BACKGROUND) },
     ) {
-        if (style == DesignStyle.LIQUID_GLASS && settings.showStars) StarField(level = settings.starLevel, shooting = settings.shootingLevel, interactive = false)
-        if (m3) BackgroundShapes(
+        val previewPhoto = rememberCustomPhoto(CustomPhoto.BACKGROUND, settings.bgPhotoVer)
+        if (previewPhoto != null) PhotoBackdrop(previewPhoto, settings.bgPhotoBlur, settings.bgPhotoDim)
+        else if (style == DesignStyle.LIQUID_GLASS && settings.showStars) StarField(level = settings.starLevel, shooting = settings.shootingLevel, interactive = false)
+        if (m3 && previewPhoto == null) BackgroundShapes(
             settings.bgShapes,
             listOf(NX.md3.surfaceContainerHigh.copy(alpha = 0.85f), NX.md3.surfaceContainerHighest.copy(alpha = 0.62f)),
         )
-        if (style == DesignStyle.FLUENT) FluentBloom(NX.accent, NX.accentLight, settings.fluentBloom)
+        if (style == DesignStyle.FLUENT && previewPhoto == null) FluentBloom(NX.accent, NX.accentLight, settings.fluentBloom)
         // Soft accent glow like the real home screen
         Canvas(Modifier.fillMaxSize()) {
             val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.42f)
@@ -183,6 +193,16 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
                     Text("VPN", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = NX.muted, letterSpacing = 6.sp)
                 }
             }
+            val size = settings.buttonSize
+            if (size == net.nexus.app.data.ButtonSize.COMPACT) {
+                // compact home, as on the real screen: server tiles that run under the connect bar and fade there
+                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+                    MiniServerTiles(style, Modifier.fillMaxSize())
+                    Box(Modifier.align(Alignment.BottomCenter)) {
+                        Hotspot(Spot.BUTTON, open == Spot.BUTTON, onSpot) { MiniConnectBar(style, Modifier.padding(6.dp)) }
+                    }
+                }
+            } else {
             Spacer(Modifier.weight(1f))
             Hotspot(Spot.BUTTON, open == Spot.BUTTON, onSpot) {
                 Box(Modifier.padding(10.dp).size(128.dp), contentAlignment = Alignment.Center) {
@@ -195,9 +215,10 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
                 }
             }
             Spacer(Modifier.weight(1f))
+            }
             Hotspot(Spot.NAV, open == Spot.NAV, onSpot) {
                 Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                    MiniNav(style, settings.navCompact, Modifier.padding(horizontal = 8.dp))
+                    MiniNav(style, settings.navCompact, Modifier.padding(horizontal = 8.dp), servers = settings.buttonSize != net.nexus.app.data.ButtonSize.COMPACT)
                 }
             }
         }
@@ -297,7 +318,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassDrop(path:
 
 /** Miniature of the real bar: equal slots, the selected one in its pill; compact = icons only, narrower. */
 @Composable
-private fun MiniNav(style: DesignStyle, compact: Boolean, modifier: Modifier = Modifier) {
+private fun MiniNav(style: DesignStyle, compact: Boolean, modifier: Modifier = Modifier, servers: Boolean = true) {
     val w by animateFloatAsState(if (compact) 0.62f else 1f, spring(dampingRatio = 0.7f, stiffness = 300f), label = "miniNavW")
     val m3 = style == DesignStyle.MATERIAL3
     val glass = style == DesignStyle.LIQUID_GLASS
@@ -318,7 +339,7 @@ private fun MiniNav(style: DesignStyle, compact: Boolean, modifier: Modifier = M
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MiniNavItem(Icons.Filled.Home, R.string.tab_connect, true, compact, style)
-        MiniNavItem(Icons.Filled.Dns, R.string.tab_servers, false, compact, style)
+        if (servers) MiniNavItem(Icons.Filled.Dns, R.string.tab_servers, false, compact, style)
         MiniNavItem(Icons.Filled.Settings, R.string.tab_settings, false, compact, style)
     }
 }
@@ -412,9 +433,28 @@ private fun StyleDropPicker(selected: DesignStyle, onSelect: (DesignStyle) -> Un
 private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
 
 @Composable
-private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect: (Boolean) -> Unit) {
+private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect: (Boolean) -> Unit, onSize: (net.nexus.app.data.ButtonSize) -> Unit) {
     val style = settings.designStyle
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Size first: "small" turns the home into the compact list + connect bar
+        PanelTitle(stringResource(R.string.btn_size_title))
+        NxChoiceGroup(listOf(net.nexus.app.data.ButtonSize.NORMAL, net.nexus.app.data.ButtonSize.COMPACT), settings.buttonSize, onSize, height = 40.dp) { o, _ ->
+            Text(
+                stringResource(when (o) {
+                    net.nexus.app.data.ButtonSize.COMPACT -> R.string.btn_size_small
+                    net.nexus.app.data.ButtonSize.NORMAL -> R.string.btn_size_normal
+                }),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+        }
+        Text(
+            stringResource(when (settings.buttonSize) {
+                net.nexus.app.data.ButtonSize.COMPACT -> R.string.btn_size_small_sub
+                net.nexus.app.data.ButtonSize.NORMAL -> R.string.btn_size_normal_sub
+            }),
+            fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(2.dp))
         PanelTitle(stringResource(R.string.sandbox_shape_title))
         if (style == DesignStyle.FLUENT) {
             Text(stringResource(R.string.sandbox_shape_fluent), fontSize = 13.sp, color = NX.muted2)
@@ -645,4 +685,126 @@ private fun StarsPanel(settings: Settings, vm: net.nexus.app.MainViewModel) {
 @Composable
 private fun PanelTitle(text: String) {
     Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text)
+}
+
+
+/** Pick / replace / remove one of the user's own photos. [onVersion] gets the new stamp (0 = removed). */
+@Composable
+private fun PhotoPickRow(kind: CustomPhoto, version: Long, title: Int, sub: Int, onVersion: (Long) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val v = CustomPhotos.save(ctx, uri, kind)
+            if (v > 0L) onVersion(v)
+            else android.widget.Toast.makeText(ctx, ctx.getString(R.string.photo_failed), android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val thumb = rememberCustomPhoto(kind, version)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(NX.iconBtn),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumb != null) androidx.compose.foundation.Image(thumb, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Icon(Icons.Filled.Image, null, tint = NX.muted2, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(stringResource(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text)
+            Text(stringResource(sub), fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
+        }
+        if (version > 0L) androidx.compose.material3.TextButton(onClick = { CustomPhotos.delete(ctx, kind); onVersion(0L) }) {
+            Text(stringResource(R.string.photo_remove), color = NX.muted2)
+        }
+        androidx.compose.material3.TextButton(onClick = {
+            picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) {
+            Text(stringResource(if (version > 0L) R.string.photo_change else R.string.photo_pick), color = NX.accentLight, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Own background photo with blur and darkening sliders. */
+@Composable
+private fun PhotoBgPanel(settings: Settings, vm: net.nexus.app.MainViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PanelTitle(stringResource(R.string.sandbox_spot_bg))
+        PhotoPickRow(CustomPhoto.BACKGROUND, settings.bgPhotoVer, R.string.photo_bg_title, R.string.photo_bg_sub) { vm.setBgPhoto(it) }
+        androidx.compose.animation.AnimatedVisibility(visible = settings.bgPhotoVer > 0L) {
+            Column {
+                Text(stringResource(R.string.photo_blur, settings.bgPhotoBlur), fontSize = 13.sp, color = NX.muted2)
+                androidx.compose.material3.Slider(
+                    value = settings.bgPhotoBlur.toFloat(),
+                    onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != settings.bgPhotoBlur) vm.setBgPhotoBlur(n) },
+                    valueRange = 0f..40f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
+                )
+                Text(stringResource(R.string.photo_dim, settings.bgPhotoDim), fontSize = 13.sp, color = NX.muted2)
+                androidx.compose.material3.Slider(
+                    value = settings.bgPhotoDim.toFloat(),
+                    onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != settings.bgPhotoDim) vm.setBgPhotoDim(n) },
+                    valueRange = 0f..85f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
+                )
+            }
+        }
+    }
+}
+
+
+/** Compact-home preview: two rows of server tiles that fade toward the bar. */
+@Composable
+private fun MiniServerTiles(style: DesignStyle, modifier: Modifier = Modifier) {
+    val m3 = style == DesignStyle.MATERIAL3
+    val tile = if (m3) NX.md3.surfaceContainerHigh else NX.card
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 6.dp)
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0.45f to Color.Black, 0.8f to Color.Black.copy(alpha = 0.2f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        repeat(4) { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(2) { col ->
+                    val sel = row == 0 && col == 1
+                    Row(
+                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (sel) (if (m3) NX.md3.primaryContainer else NX.accentDim) else tile)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(18.dp).clip(CircleShape).background(NX.muted.copy(alpha = 0.5f)))
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.width(36.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(NX.muted.copy(alpha = 0.5f)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Compact-home preview: the connect bar with its switch. */
+@Composable
+private fun MiniConnectBar(style: DesignStyle, modifier: Modifier = Modifier) {
+    val m3 = style == DesignStyle.MATERIAL3
+    Row(
+        modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(if (style == DesignStyle.FLUENT) 14.dp else 23.dp))
+            .background(if (m3) NX.md3.surfaceContainerHigh.copy(alpha = 0.9f) else NX.card.copy(alpha = 0.85f))
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp).height(26.dp).clip(CircleShape).background(if (m3) NX.md3.primary else NX.accent).padding(3.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.size(20.dp).clip(CircleShape).background(if (m3) NX.md3.onPrimary else NX.onAccent))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.width(70.dp).height(7.dp).clip(RoundedCornerShape(4.dp)).background(NX.text.copy(alpha = 0.7f)))
+            Box(Modifier.width(48.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(NX.muted.copy(alpha = 0.6f)))
+        }
+    }
 }

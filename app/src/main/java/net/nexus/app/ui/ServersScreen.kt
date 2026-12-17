@@ -96,8 +96,18 @@ import net.nexus.app.data.Store
  * Servers: a pinned header (title that collapses on scroll, Auto + Ping, category tabs) over a
  * 3-column grid of country tiles. Content scrolling under the header fades out softly.
  */
+/** What sits above the server list: the "Servers" title, the NEXUS.net wordmark (compact home) or nothing. */
+enum class ServersHeader { TITLE, BRAND, NONE }
+
 @Composable
-fun ServersScreen(vm: MainViewModel) {
+fun ServersScreen(
+    vm: MainViewModel,
+    header: ServersHeader = ServersHeader.TITLE,
+    /** Room under the last row: the floating bottom bar by default, less when something else sits below. */
+    bottomPad: androidx.compose.ui.unit.Dp = 130.dp,
+    /** Height at the bottom where the list dissolves (something translucent floats over it there). */
+    bottomFade: androidx.compose.ui.unit.Dp = 0.dp,
+) {
     val providers by vm.providers.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pinging by vm.pinging.collectAsStateWithLifecycle()
@@ -137,11 +147,21 @@ fun ServersScreen(vm: MainViewModel) {
             // Static header: a title that collapsed on scroll resized the grid every frame and could
             // flip back and forth at the threshold (the scroll stutter); the whole header stays put.
             val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
-            Text(
-                slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
-            )
+            when (header) {
+                ServersHeader.TITLE -> Text(
+                    slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                    color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
+                )
+                ServersHeader.BRAND -> Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp).crumbly(),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text("NEXUS", fontSize = 30.sp, fontWeight = FontWeight.Black, color = NX.text)
+                    Text(".net", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = NX.accentLight)
+                }
+                ServersHeader.NONE -> Unit
+            }
             if (providers.isNotEmpty()) {
                 // Liquid Glass: Auto and "ping all" share the row in two equal iOS cells
                 if (glassStyle) GlassTopActions(
@@ -244,6 +264,22 @@ fun ServersScreen(vm: MainViewModel) {
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
+                    if (bottomFade > 0.dp) {
+                        // full -> faint just above the bar, a hint of the tiles behind it, nothing under the tab bar
+                        val band = bottomFade.toPx()
+                        val top = size.height - band
+                        val lead = (48.dp.toPx() / band).coerceIn(0.05f, 0.5f)
+                        val barEnd = ((48.dp + 72.dp).toPx() / band).coerceIn(lead + 0.05f, 0.9f)
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Black, lead to Color.Black.copy(alpha = 0.3f), barEnd to Color.Black.copy(alpha = 0.06f), 1f to Color.Transparent,
+                                startY = top, endY = size.height,
+                            ),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                            size = androidx.compose.ui.geometry.Size(size.width, band),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                     if (fade > 0f) {
                         val h = 34.dp.toPx() * fade
                         drawRect(
@@ -253,7 +289,7 @@ fun ServersScreen(vm: MainViewModel) {
                         )
                     }
                 },
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = bottomPad),
             horizontalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 8.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 0.dp else 4.dp),
         ) {

@@ -84,8 +84,23 @@ class NexusVpnService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> stopVpn()
             else -> {
+                // No extra: the system restarted the service after killing it (START_STICKY) or started it
+                // as the always-on VPN. Come back on the server the user chose, and only if they want it on.
+                val restart = intent?.getStringExtra(EXTRA_SERVER_ID) == null
+                val store = Store(this)
+                if (restart && intent?.action != android.net.VpnService.SERVICE_INTERFACE && !store.vpnWanted) {
+                    stopSelf(); return START_NOT_STICKY
+                }
+                net.nexus.app.diag.Diag.event("SVC", if (restart) "restart by system (${intent?.action ?: "killed"})" else "start")
                 val serverId = intent?.getStringExtra(EXTRA_SERVER_ID)
-                showNotification(getString(R.string.notif_connecting))
+                    ?: store.loadSettings().selectedServerId ?: Store.AUTO_SERVER_ID
+                // Android 12+ may refuse a foreground start from the background (sticky restart): give up
+                // quietly instead of crashing, the user reconnects from the app.
+                if (runCatching { showNotification(getString(R.string.notif_connecting)) }.isFailure) {
+                    net.nexus.app.diag.Diag.event("SVC", "foreground start refused")
+                    stopSelf(); return START_NOT_STICKY
+                }
+                store.vpnWanted = true
                 val gen = startGen.incrementAndGet()
                 vpnJob?.cancel()
                 vpnJob = scope.launch {
@@ -98,7 +113,8 @@ class NexusVpnService : VpnService() {
                 }
             }
         }
-        return START_NOT_STICKY
+        // Sticky: a memory kill on a weak device (tablets) brings the tunnel back instead of dropping it
+        return START_STICKY
     }
 
     private fun stale(gen: Int) = gen != startGen.get()
@@ -476,6 +492,7 @@ class NexusVpnService : VpnService() {
     }
 
     fun stopVpn() {
+        Store(this).vpnWanted = false
         stoppedGen = startGen.incrementAndGet() // a start still in flight must not bring the tunnel back
         stopNetworkWatch()
         sessionWatchdogJob?.cancel()
@@ -498,7 +515,13 @@ class NexusVpnService : VpnService() {
         stopSelf()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) net.nexus.app.diag.Diag.event("MEM", "trim level $level")
+    }
+
     override fun onRevoke() {
+        net.nexus.app.diag.Diag.event("SVC", "revoked by system")
         // user turned the VPN off from system settings / another VPN took over
         stopVpn()
     }

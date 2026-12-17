@@ -60,11 +60,11 @@ object MotionPrefs {
  * shape in the sandbox flows from the old one instead of jumping.
  */
 @Composable
-fun rememberShapeMorph(id: String): FloatArray {
+fun rememberShapeMorph(id: String, active: Boolean = true): FloatArray {
     var from by remember { mutableStateOf(ButtonShapes.radii(id)) }
     var to by remember { mutableStateOf(ButtonShapes.radii(id)) }
     val t = remember { Animatable(1f) }
-    LaunchedEffect(id) {
+    LaunchedEffect(id, active) {
         suspend fun go(target: FloatArray) {
             if (target === to) return
             from = ButtonShapes.morph(from, to, t.value)
@@ -73,7 +73,8 @@ fun rememberShapeMorph(id: String): FloatArray {
             t.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 260f))
         }
         if (id != ButtonShapes.LIVE) { go(ButtonShapes.radii(id)); return@LaunchedEffect }
-        // the live shape: a new form every few seconds, forever (stops with the composable)
+        // the live shape: a new form every few seconds while the VPN is on; off, it rests on its first form
+        if (!active) { go(ButtonShapes.radii(ButtonShapes.LIVE_CYCLE[0])); return@LaunchedEffect }
         var i = 0
         while (true) {
             go(ButtonShapes.radii(ButtonShapes.LIVE_CYCLE[i % ButtonShapes.LIVE_CYCLE.size]))

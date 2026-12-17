@@ -54,6 +54,7 @@ object VpnState {
         _serverName.value = serverName
         _error.value = null
         _status.value = VpnStatus.CONNECTING
+        net.nexus.app.diag.Diag.event("VPN", "connecting ${serverName ?: serverId}${if (isAuto) " (auto)" else ""}")
     }
 
     fun connected(serverId: String? = null, isAuto: Boolean = false, serverName: String? = null) {
@@ -66,6 +67,7 @@ object VpnState {
         if (serverName != null) _serverName.value = serverName
         _isAutoSelected.value = isAuto
         _status.value = VpnStatus.CONNECTED
+        net.nexus.app.diag.Diag.event("VPN", "connected ${_serverName.value ?: ""}")
     }
 
     fun disconnected() {
@@ -78,6 +80,7 @@ object VpnState {
         _serverId.value = null
         _serverName.value = null
         _isAutoSelected.value = false
+        if (_status.value != VpnStatus.DISCONNECTED) net.nexus.app.diag.Diag.event("VPN", "disconnected")
         _status.value = VpnStatus.DISCONNECTED
     }
 
@@ -93,5 +96,6 @@ object VpnState {
         _isAutoSelected.value = false
         _error.value = message
         _status.value = VpnStatus.ERROR
+        net.nexus.app.diag.Diag.event("VPN", "failed: $message")
     }
 }

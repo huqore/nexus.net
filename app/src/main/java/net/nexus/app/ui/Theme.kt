@@ -1,5 +1,6 @@
 package net.nexus.app.ui
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -112,31 +113,62 @@ val HomeScreenFallbackColors = NexusColorPalette(
  * often landed on a dull grey-brown). Older Android: WallpaperColors. Saturation follows the
  * wallpaper instead of being forced to neon, surfaces come from the same hue.
  */
-fun extractDynamicWallpaperPalette(context: Context): NexusColorPalette {
-    var seed: Color? = null
-    var second: Color? = null
+/**
+ * Seed colours for the Home Screen theme, taken from the system wallpaper itself (never from the
+ * in-app photo, never from the app's own look). Of the colours Android extracts from the wallpaper
+ * the most colourful one wins, so a dim, mostly grey wallpaper with a mauve tint still gives mauve.
+ * The system dynamic scheme is only the last resort: vendor skins (vivo, HONOR) often hand out a
+ * stock blue scheme that has nothing to do with the wallpaper.
+ */
+data class WallpaperSeed(val primary: Color, val secondary: Color?, val fromSystemScheme: Boolean = false)
+
+private fun satOf(c: Color) = FloatArray(3).also { android.graphics.Color.colorToHSV(c.toArgb(), it) }[1]
+
+fun wallpaperSeed(context: Context): WallpaperSeed? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        runCatching {
+            val wm = WallpaperManager.getInstance(context)
+            val colors = wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) ?: wm.getWallpaperColors(WallpaperManager.FLAG_LOCK)
+            if (colors != null) {
+                val all = listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor).map { Color(it.toArgb()) }
+                // the first colour covers the most area; a clearly more colourful one is the real tint
+                val main = all.first()
+                val vivid = all.maxByOrNull { satOf(it) } ?: main
+                val pick = if (satOf(vivid) > satOf(main) + 0.08f) vivid else main
+                return WallpaperSeed(pick, all.firstOrNull { it != pick })
+            }
+        }
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         runCatching { dynamicDarkColorScheme(context) }.getOrNull()?.let { dyn ->
             // light scheme primary is tone 40 of the seed palette: carries its real chroma
             val lightDyn = runCatching { androidx.compose.material3.dynamicLightColorScheme(context) }.getOrNull()
-            seed = lightDyn?.primary ?: dyn.primary
-            second = dyn.tertiary
+            return WallpaperSeed(lightDyn?.primary ?: dyn.primary, dyn.tertiary, fromSystemScheme = true)
         }
     }
-    if (seed == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-        runCatching {
-            val colors = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-            colors?.primaryColor?.toArgb()?.let { seed = Color(it) }
-            colors?.secondaryColor?.toArgb()?.let { second = Color(it) }
-        }
-    }
-    val c = seed ?: return HomeScreenFallbackColors
+    return null
+}
+
+/** Hue distance in degrees (0..180). */
+fun hueDistance(a: Color, b: Color): Float {
+    val ha = FloatArray(3).also { android.graphics.Color.colorToHSV(a.toArgb(), it) }[0]
+    val hb = FloatArray(3).also { android.graphics.Color.colorToHSV(b.toArgb(), it) }[0]
+    val d = kotlin.math.abs(ha - hb) % 360f
+    return if (d > 180f) 360f - d else d
+}
+
+fun extractDynamicWallpaperPalette(context: Context): NexusColorPalette = paletteFromSeed(wallpaperSeed(context))
+
+fun paletteFromSeed(s: WallpaperSeed?): NexusColorPalette {
+    val c = s?.primary ?: return HomeScreenFallbackColors
+    val second = s.secondary
     val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(c.toArgb(), it) }
     val hue = hsv[0]
     val sat = hsv[1]
     fun hsvc(s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, s.coerceIn(0f, 1f), v)))
-    // grey / black-and-white wallpaper: a neutral theme with a near-white accent, not a fake colour
-    if (sat < 0.1f) return WhiteScreenThemeColors
+    // truly grey / black-and-white wallpaper: a neutral theme. A faint tint (mauve, beige) is kept:
+    // the accent below lifts its saturation, as Android does for themed icons.
+    if (sat < 0.035f) return WhiteScreenThemeColors
     // keep the wallpaper's own intensity: muted wallpaper -> calm accent, vivid one -> vivid accent
     val accentSat = (sat * 1.15f).coerceIn(0.35f, 0.9f)
     val accent = hsvc(accentSat, 0.92f)
@@ -184,7 +216,7 @@ fun rememberWallpaperGeneration(context: Context): Int {
 @Composable
 fun rememberDynamicPalette(context: Context): NexusColorPalette {
     val gen = rememberWallpaperGeneration(context)
-    return remember(context, gen) { extractDynamicWallpaperPalette(context) }
+    return remember(context, gen) { paletteFromSeed(wallpaperSeed(context)) }
 }
 
 val WhiteScreenThemeColors = NexusColorPalette(
@@ -733,6 +765,9 @@ fun NexusTheme(
     showStars: Boolean = true,
     bgShapes: Int = 0,
     fluentBloom: Int = 3,
+    bgPhotoVer: Long = 0L,
+    bgPhotoBlur: Int = 18,
+    bgPhotoDim: Int = 45,
     content: @Composable () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -742,6 +777,8 @@ fun NexusTheme(
     @Suppress("NAME_SHADOWING") val designStyle = if (slop) DesignStyle.FLUENT else designStyle
     CustomThemeColors.accent = Color(customAccent)
     CustomThemeColors.bg = Color(customBg)
+    // Own background photo, drawn below (it does not colour the Home Screen theme: that is the wallpaper's)
+    val photo = rememberCustomPhoto(CustomPhoto.BACKGROUND, bgPhotoVer)
     val basePalette = rememberThemePalette(appTheme, ctx)
     NX.vividAccent = appTheme == AppTheme.CUSTOM
     NX.palette = when {
@@ -765,13 +802,22 @@ fun NexusTheme(
     NX.style = designStyle
     // Material You: with the wallpaper colour theme on Android 12+, use the system dynamic scheme.
     val wallpaperGen = if (appTheme == AppTheme.HOME_SCREEN) rememberWallpaperGeneration(ctx) else 0
+    // The system Material You scheme only when it really follows the wallpaper: same hue as the
+    // wallpaper's own colour. Otherwise (stock blue on vendor skins) the tones come from our palette.
     val dynamicScheme = if (designStyle == DesignStyle.MATERIAL3 && appTheme == AppTheme.HOME_SCREEN &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ) remember(ctx, lightMode, wallpaperGen) {
         runCatching {
-            if (lightMode) androidx.compose.material3.dynamicLightColorScheme(ctx) else dynamicDarkColorScheme(ctx)
+            val cs = if (lightMode) androidx.compose.material3.dynamicLightColorScheme(ctx) else dynamicDarkColorScheme(ctx)
+            val wall = wallpaperSeed(ctx)
+            when {
+                wall == null || wall.fromSystemScheme -> cs
+                satOf(wall.primary) >= 0.035f && hueDistance(wall.primary, cs.primary) <= 30f -> cs
+                else -> null
+            }
         }.getOrNull()
     } else null
+    NX.vividAccent = NX.vividAccent || (appTheme == AppTheme.HOME_SCREEN && dynamicScheme == null)
     // Light mode -> the light system scheme; AMOLED -> the dark one on pure-black surfaces.
     NX.md3Override = dynamicScheme?.let { cs ->
         val tones = md3TonesFrom(cs, light = lightMode)
@@ -826,21 +872,24 @@ fun NexusTheme(
                             .graphicsLayer { rotationZ = flip.value }
                             .themeTransitionHost().shockWave()
                     ) {
-                        if (glass) GlassBackdrop(Modifier.glassSource(zIndex = 0f).liquidBackgroundSource(), stars = showStars)
+                        // Own photo replaces the style's backdrop (and is what Liquid Glass refracts)
+                        if (glass && photo != null) PhotoBackdrop(photo, bgPhotoBlur, bgPhotoDim, Modifier.glassSource(zIndex = 0f).liquidBackgroundSource())
+                        else if (glass) GlassBackdrop(Modifier.glassSource(zIndex = 0f).liquidBackgroundSource(), stars = showStars)
                         Surface(
                             color = if (glass) Color.Transparent else NX.bg,
                             contentColor = NX.text,
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             Box(Modifier.fillMaxSize()) {
+                                if (!glass && photo != null) PhotoBackdrop(photo, bgPhotoBlur, bgPhotoDim)
                                 // Liquid Glass has its own backdrop (gradient + stars); shapes go to the others
                                 // M3 gets its drifting shapes, Fluent its own accent bloom
-                                if (designStyle == DesignStyle.MATERIAL3) BackgroundShapes(
+                                if (photo == null && designStyle == DesignStyle.MATERIAL3) BackgroundShapes(
                                     bgShapes,
                                     listOf(NX.md3.surfaceContainerHigh.copy(alpha = 0.85f), NX.md3.surfaceContainerHighest.copy(alpha = 0.62f)),
                                 )
                                 if (slop) SlopBackdrop()
-                                else if (designStyle == DesignStyle.FLUENT) FluentBloom(NX.accent, NX.accentLight, fluentBloom)
+                                else if (photo == null && designStyle == DesignStyle.FLUENT) FluentBloom(NX.accent, NX.accentLight, fluentBloom)
                                 content()
                             }
                         }
