@@ -1,81 +1,57 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable/app_logo.png" alt="NEXUS.net" width="104" />
+<img src="docs/readme/nexus.png" width="116" alt="">
 
 # NEXUS.net
 
-**Быстрый VPN-клиент для Android на базе Xray Core**
+**VPN-клиент для Android на базе Xray Core**
 
-<a href="https://github.com/huqore/nexus.net/releases/latest"><img src="https://img.shields.io/github/v/release/huqore/nexus.net?style=for-the-badge&label=релиз&color=7657e8" alt="Последний релиз"></a>
-<a href="https://github.com/huqore/nexus.net/releases"><img src="https://img.shields.io/github/downloads/huqore/nexus.net/total?style=for-the-badge&label=загрузки&color=3478c9" alt="Загрузки"></a>
-<img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+">
+<a href="https://github.com/huqore/nexus.net/releases/latest"><img src="docs/readme/download.svg" width="206" alt="Скачать APK для Android"></a>
 
-<br><br>
-
-<a href="https://github.com/huqore/nexus.net/releases/latest"><img src="https://img.shields.io/badge/⬇_Скачать_APK-7657e8?style=for-the-badge" height="38" alt="Скачать APK"></a>
+[Сайт](https://nexusnet.click/) · [Telegram-бот](https://t.me/NEXUSnet_robot) · [Поддержка](https://t.me/NEXUS_net_support)
 
 <br>
 
-[Сайт](https://nexus-net.xyz) · [Telegram-бот](https://t.me/NEXUSnet_robot) · [Поддержка](https://t.me/NEXUS_net_support)
+<img src="docs/readme/material-you.png" width="30%" alt="Material You — главный экран с фигурной кнопкой подключения">&nbsp;&nbsp;<img src="docs/readme/liquid-glass.png" width="30%" alt="Liquid Glass — стеклянная кнопка и панель со статистикой">&nbsp;&nbsp;<img src="docs/readme/fluent.png" width="30%" alt="Fluent — главный экран с круглой кнопкой и карточками">
 
-<br>
-
-<img src="docs/screens/fluent.png" width="200" alt="Fluent">&nbsp;
-<img src="docs/screens/material-you.png" width="200" alt="Material You">&nbsp;
-<img src="docs/screens/liquid-glass.png" width="200" alt="Liquid Glass">&nbsp;
-<img src="docs/screens/custom-theme.png" width="200" alt="Своя тема">
-
-<sub>Fluent · Material You · Liquid Glass · Своя тема</sub>
+<sub>Material You &nbsp; · &nbsp; Liquid Glass &nbsp; · &nbsp; Fluent</sub>
 
 </div>
 
-## Что нового в 5.1.0
+## Как подключиться
 
-Актуальный релиз — [v5.1.0](https://github.com/huqore/nexus.net/releases/tag/v5.1.0) (`versionCode 70`).
+1. Скачайте файл `.apk` со [страницы загрузки](https://github.com/huqore/nexus.net/releases/latest) и установите его на телефон или планшет.
+2. Выберите «Войти через Telegram» или «Войти через сайт». При активной подписке список серверов загрузится автоматически.
+3. Выберите сервер или оставьте «Автовыбор». Нажмите кнопку подключения и подтвердите запрос Android на создание VPN-соединения.
 
-- В «Мемасиках» можно выбрать до шести котокролов, настроить размер, болтливость и уровень бешенства.
-- В магазине можно примерять и смешивать скины. Покупки за дни подписки сохраняются на аккаунте.
-- При сильной тряске телефона котокролы разлетаются по экрану.
-- У LTE-серверов отображаются флаги и названия стран. Списки «AI» и «Игры» обновляются без установки новой версии приложения.
+Обновления можно устанавливать прямо в приложении. [История изменений](https://github.com/huqore/nexus.net/releases)
 
-[Все изменения →](https://github.com/huqore/nexus.net/releases/latest)
+## Возможности
 
-## 🚀 Возможности
+- **Выбор сервера.** Сравните пинг во вкладках «Все», «AI» и «Игры». Чтобы измерить задержку для одного сервера, зажмите его в списке.
+- **VPN для отдельных приложений.** Выберите, какие приложения будут работать через VPN, а какие подключатся напрямую.
+- **Управление с рабочего стола.** Включайте VPN и меняйте сервер через виджет. Для быстрого подключения есть плитка в шторке Android.
+- **Компоновка экрана.** В компактном режиме кнопка подключения находится под списком серверов. На широком экране список и кнопка подключения расположены рядом.
+- **Оформление.** Выберите Material You, Liquid Glass или Fluent. Включите тему «Обои», чтобы цвета подстроились под фон телефона, или поставьте в приложении своё фото.
+- **Котокролы.** В разделе «Мемасики» можно собрать коллекцию скинов и выбрать, кто будет бегать по экрану.
 
-| 🔌 Подключение | 🎛 Удобство |
-| --- | --- |
-| VLESS, VMess, Trojan, Shadowsocks | Раздельная маршрутизация приложений |
-| Ссылки, Xray JSON и подписки | Пинг серверов и статистика трафика |
-| Вход и синхронизация через Telegram | Виджет и плитка быстрых настроек |
-| Автовыбор лучшего сервера | Темы, стили и смена иконки |
+## Поддержка
 
-## 📲 Установка
-
-1. Скачайте APK со [страницы релиза](https://github.com/huqore/nexus.net/releases/latest).
-2. Установите и откройте приложение.
-3. Войдите через Telegram или добавьте ссылку / подписку — и подключайтесь в одно касание.
-
-Обновления приходят прямо в приложении.
+Если что-то не работает, откройте «Настройки» → «О приложении» → «Сообщить о проблеме» или напишите [в поддержку](https://t.me/NEXUS_net_support).
 
 <details>
-<summary><b>🛠 Сборка из исходников</b></summary>
+<summary><b>Сборка из исходников</b></summary>
 
-<br>
+Требования к JDK и Android SDK указаны в [настройках сборки](app/build.gradle.kts). Укажите путь к SDK в `local.properties` по [образцу](local.properties.example).
 
-Нужны **JDK 17** и **Android SDK Platform 35**. Укажите путь к SDK в `local.properties` (шаблон — [`local.properties.example`](local.properties.example)):
-
-```bash
-./gradlew assembleDebug      # Windows: gradlew.bat assembleDebug
+```sh
+./gradlew assembleDebug
 ```
 
-Release-сборка — `assembleRelease`. Для подписи своим ключом задайте `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; без них используется debug-ключ.
-
-Если `app/libs/libv2ray.aar` нет, Gradle сам скачает Xray Core AAR `v26.10.29`.
-
-**Стек:** Kotlin · Jetpack Compose · Material 3 · Android VpnService · Xray Core
+В Windows выполните `gradlew.bat assembleDebug`. Если `app/libs/libv2ray.aar` отсутствует, Gradle скачает библиотеку при первой сборке.
 
 </details>
 
-<div align="center">
-<sub>© NEXUS.net · <a href="https://nexus-net.xyz">nexus-net.xyz</a></sub>
-</div>
+## Лицензия
+
+© NEXUS.net. **Все права на собственный код приложения защищены (All Rights Reserved).** Исходники опубликованы для ознакомления. Условия использования приведены в [LICENSE](LICENSE). У [сторонних компонентов](THIRD-PARTY.md) свои лицензии.
