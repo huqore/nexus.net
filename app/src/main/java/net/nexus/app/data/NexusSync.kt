@@ -30,6 +30,17 @@ object NexusSync {
         }
     }
 
+    /**
+     * A stand-in for a picked server that is no longer in the list: the same name (exact, then without
+     * flags/punctuation), failing that the same group, so an LTE pick never silently becomes a Wi-Fi
+     * server (and the other way round).
+     */
+    fun replacementFor(all: List<Server>, lastName: String?, lastWl: Boolean): Server? =
+        all.firstOrNull { lastName != null && it.name == lastName }
+            ?: all.firstOrNull { lastName != null && normName(it.name) == normName(lastName) }
+            ?: all.firstOrNull { Store.isWlBypass(it) == lastWl }
+            ?: all.firstOrNull { !Store.isWlBypass(it) } ?: all.firstOrNull()
+
     /** Server name without emoji, flags and punctuation, lower-cased ("🇩🇪 Германия LTE #1" -> "германия lte 1"). */
     fun normName(name: String): String =
         name.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()

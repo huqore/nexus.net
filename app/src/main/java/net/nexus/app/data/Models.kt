@@ -119,6 +119,7 @@ enum class ButtonSize(val id: String) {
     }
 }
 
+/** Order = order in the picker, four in a row: two rows of plain colours, the seasons, then water, fire, space and glass. */
 enum class AppTheme(val id: String, val title: String) {
     HOME_SCREEN("home_screen", "Home Screen"),
     BASE("base", "Base"),
@@ -129,16 +130,26 @@ enum class AppTheme(val id: String, val title: String) {
     WHITE_SCREEN("white_screen", "White"),
     PINK_SCREEN("pink_screen", "Pink"),
     YELLOW_SCREEN("yellow_screen", "Yellow"),
-    BLACK_SCREEN("black_screen", "Black"),
+    // the four seasons
     SAKURA("sakura", "Sakura"),
+    MEADOW("meadow", "Meadow"),
+    MAPLE("maple", "Maple"),
     WINTER("winter", "Winter"),
-    RGB("rgb", "RGB"),
+    RAIN("rain", "Rain"),
+    ASH("ash", "Ash"),
+    METEOR("meteor", "Meteor"),
+    PRISM("prism", "Prism"),
     SECRET_RGB("secret_rgb", "Crazy RGB"),
     /** User-made theme: accent + background chosen in Settings; palette derived from them. */
     CUSTOM("custom", "Custom");
 
     companion object {
-        fun fromId(id: String?): AppTheme = entries.firstOrNull { it.id == id } ?: BASE
+        /** Two themes left in 5.3: Ash took the place of RGB, and Black looked the same as White. */
+        fun fromId(id: String?): AppTheme = when (id) {
+            "rgb" -> ASH
+            "black_screen" -> WHITE_SCREEN
+            else -> entries.firstOrNull { it.id == id } ?: BASE
+        }
     }
 }
 
@@ -148,8 +159,7 @@ enum class AppTheme(val id: String, val title: String) {
  */
 enum class AppIcon(val id: String, val title: String, val aliasName: String) {
     DEFAULT("default", "NEXUS", "net.nexus.app.LauncherDefault"),
-    /** The 5.0 Material cookie icon, the main one before it moved aside for the new NEXUS mark. */
-    MD3("md3", "MD3", "net.nexus.app.LauncherMd3"),
+    MD3("md3", "Material 3", "net.nexus.app.LauncherMd3"),
     MARGY_N("margyn", "MargyN", "net.nexus.app.LauncherMargyN"),
     VIOLET_NEXUS("violet_nexus", "Violet Neizis", "net.nexus.app.LauncherBase"),
     GREY_NEXUS("grey_nexus", "Grey Neizis", "net.nexus.app.LauncherMinimalGrey"),
@@ -167,22 +177,25 @@ enum class AppIcon(val id: String, val title: String, val aliasName: String) {
 
 /** Falling particles for the custom theme. */
 enum class CustomParticles(val id: String) {
-    NONE("none"), SAKURA("Sakura"), SNOW("snow"), ASH("ash");
+    NONE("none"), SAKURA("Sakura"), MEADOW("meadow"), MAPLE("maple"), SNOW("snow"), RAIN("rain"), ASH("ash"), METEOR("meteor"), PRISM("prism");
 
     companion object {
         fun fromId(id: String?): CustomParticles = entries.firstOrNull { it.id == id } ?: NONE
     }
 }
 
-/** Overall visual language of the app, independent of the colour theme. */
-/** Overall visual language. Order = order in the picker: Material You is the main style since 5.0. */
+/** Overall visual language, independent of the colour theme. Order = order in the picker: NEXUS is the main style since 5.3. */
 enum class DesignStyle(val id: String, val titleRes: Int, val subtitleRes: Int) {
+    NEXUS("nexus", net.nexus.app.R.string.style_nexus, net.nexus.app.R.string.style_nexus_sub),
     MATERIAL3("material3", net.nexus.app.R.string.style_material3, net.nexus.app.R.string.style_material3_sub),
     LIQUID_GLASS("liquid_glass", net.nexus.app.R.string.style_liquid_glass, net.nexus.app.R.string.style_liquid_glass_sub),
     FLUENT("fluent", net.nexus.app.R.string.style_fluent, net.nexus.app.R.string.style_fluent_sub);
 
+    /** NEXUS stands on the Material 3 components; its own home, dock, background and colours come on top (NX.nexus). */
+    val base: DesignStyle get() = if (this == NEXUS) MATERIAL3 else this
+
     companion object {
-        fun fromId(id: String?): DesignStyle = entries.firstOrNull { it.id == id } ?: MATERIAL3
+        fun fromId(id: String?): DesignStyle = entries.firstOrNull { it.id == id } ?: NEXUS
     }
 }
 
@@ -200,7 +213,6 @@ data class Settings(
     val splitApps: Set<String> = emptySet(),
     val testUrl: String = "https://www.gstatic.com/generate_204",
     val selectedServerId: String? = null,
-    val fontScale: Float = 1.0f,
     val autoCheckUpdates: Boolean = true,
     val autoConnectOnBoot: Boolean = false,
     val hapticIntensity: HapticIntensity = HapticIntensity.MEDIUM,
@@ -211,7 +223,10 @@ data class Settings(
     val appFont: AppFont = AppFont.RUSSO_ONE,
     val use3dGlobe: Boolean = true,
     val themeGridMode: Boolean = true,
-    val designStyle: DesignStyle = DesignStyle.MATERIAL3,
+    val designStyle: DesignStyle = DesignStyle.NEXUS,
+    /** NEXUS background: the woven wave or the pulsing grid, brightness 1..5 (0 = off). */
+    val nexusGrid: Boolean = false,
+    val nexusBgLevel: Int = 3,
     /** Custom theme colours (ARGB), used when appTheme == CUSTOM. */
     val customAccent: Int = 0xFF8B5CF6.toInt(),
     val customBg: Int = 0xFF0A0812.toInt(),

@@ -47,7 +47,7 @@ class PressFxTrigger {
 
 /** System "Remove animations" (animator duration scale 0): decorative effects stay off. */
 object MotionPrefs {
-    @Volatile var reduced = false
+    var reduced by androidx.compose.runtime.mutableStateOf(false)
     fun refresh(ctx: android.content.Context) {
         reduced = runCatching {
             android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

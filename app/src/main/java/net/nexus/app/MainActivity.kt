@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import net.nexus.app.diag.StartGuard
 import net.nexus.app.ui.glassSource
 import net.nexus.app.ui.*
 import net.nexus.app.vpn.NexusVpnService
@@ -44,22 +45,39 @@ class MainActivity : AppCompatActivity() {
     /** Bumped by a widget's power button when the VPN permission is still missing. */
     private var widgetConnect by mutableStateOf(0)
 
+    /**
+     * Text size is fixed: the system font size used to break the layout, dialogs first of all (a dialog
+     * window takes the scale from its context, not from the theme), up to buttons pushed off the screen.
+     */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val fixed = android.content.res.Configuration().apply { fontScale = 1f }
+        super.attachBaseContext(newBase.createConfigurationContext(fixed))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // the app died twice in a row while opening: a plain screen with the report instead
+        if (StartGuard.begin(this) == StartGuard.Mode.RESCUE) {
+            startActivity(Intent(this, net.nexus.app.diag.RescueActivity::class.java))
+            finish()
+            return
+        }
         // a recreated activity (rotation, colour change) gets its old intent again: handle it once
         if (savedInstanceState == null) handleDeepLink(intent)
         Memes.init(this)
-        net.nexus.app.ui.Perf.init(this)
+        net.nexus.app.ui.Perf.init(this, plain = StartGuard.mode == StartGuard.Mode.SAFE)
+        window.decorView.postDelayed({ StartGuard.healthy(this) }, StartGuard.HEALTHY_MS)
         enableEdgeToEdge()
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             StarPrefs.level = settings.starLevel
             StarPrefs.shooting = settings.shootingLevel
             NexusTheme(
-                fontScale = settings.fontScale,
                 appTheme = settings.appTheme,
                 appFont = settings.appFont,
                 designStyle = settings.designStyle,
+                nexusGrid = settings.nexusGrid,
+                nexusBgLevel = settings.nexusBgLevel,
                 customAccent = settings.customAccent,
                 customBg = settings.customBg,
                 amoled = settings.amoledMode,
@@ -185,13 +203,17 @@ class MainActivity : AppCompatActivity() {
 
                 // Compact home has the server list built in: no Servers tab in the bottom bar
                 val compactHome = settings.buttonSize == net.nexus.app.data.ButtonSize.COMPACT
-                LaunchedEffect(compactHome) {
-                    navTabsState.value = if (compactHome) listOf(Tab.CONNECT, Tab.SETTINGS) else listOf(Tab.CONNECT, Tab.SERVERS, Tab.SETTINGS)
+                // The planet (compact home of the NEXUS style) keeps the tab: it opens the server sheet over the planet
+                val globe = net.nexus.app.ui.globeHome(settings)
+                LaunchedEffect(compactHome, globe) {
+                    if (!globe) net.nexus.app.ui.GlobeData.forget()
+                    navTabsState.value = if (compactHome && !globe) listOf(Tab.CONNECT, Tab.SETTINGS) else listOf(Tab.CONNECT, Tab.SERVERS, Tab.SETTINGS)
                 }
 
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val wide = maxWidth >= WideLayoutMinWidth
-                    LaunchedEffect(wide, compactHome, tab) { if (!wide && compactHome && tab == Tab.SERVERS) tab = Tab.CONNECT }
+                    LaunchedEffect(tab, globe, wide) { NexusScene.globe = globe && !wide; NexusScene.home = tab == Tab.CONNECT || globe && !wide && tab == Tab.SERVERS }
+                    LaunchedEffect(wide, compactHome, globe, tab) { if (!wide && compactHome && !globe && tab == Tab.SERVERS) tab = Tab.CONNECT }
                     // landscape phone: a short window, the servers pane drops its big title
                     val shortWindow = maxHeight < 560.dp
                     if (tgUser == null) {
@@ -208,6 +230,7 @@ class MainActivity : AppCompatActivity() {
                                         if (tab == Tab.SETTINGS) settingsHome++
                                         tab = Tab.SETTINGS
                                     },
+                                    compact = settings.navCompact,
                                 )
                                 Crossfade(targetState = tab == Tab.SETTINGS, label = "wideTab", modifier = Modifier.weight(1f).fillMaxHeight()) { onSettings ->
                                     if (onSettings) {
@@ -239,43 +262,16 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         AnimatedContent(
-                            targetState = tab,
+                            targetState = if (globe && tab == Tab.SERVERS) Tab.CONNECT else tab,
                             transitionSpec = {
-                                val forward = targetState.ordinal > initialState.ordinal
-                                val springSpec = spring<androidx.compose.ui.unit.IntOffset>(
-                                    stiffness = Spring.StiffnessMediumLow,
-                                    dampingRatio = Spring.DampingRatioNoBouncy
-                                )
-                                if (forward) {
-                                    (slideInHorizontally(
-                                        animationSpec = tween(300, easing = FastOutSlowInEasing),
-                                        initialOffsetX = { width -> (width * 0.3f).toInt() }
-                                    ) + fadeIn(animationSpec = tween(260, easing = FastOutSlowInEasing)))
-                                        .togetherWith(
-                                            slideOutHorizontally(
-                                                animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                                targetOffsetX = { width -> -(width * 0.3f).toInt() }
-                                            ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
-                                        )
-                                } else {
-                                    (slideInHorizontally(
-                                        animationSpec = tween(300, easing = FastOutSlowInEasing),
-                                        initialOffsetX = { width -> -(width * 0.3f).toInt() }
-                                    ) + fadeIn(animationSpec = tween(260, easing = FastOutSlowInEasing)))
-                                        .togetherWith(
-                                            slideOutHorizontally(
-                                                animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                                targetOffsetX = { width -> (width * 0.3f).toInt() }
-                                            ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
-                                        )
-                                }.using(SizeTransform(clip = false))
+                                tabMotion(targetState.ordinal > initialState.ordinal)
                             },
                             label = "tabTransition",
                             modifier = Modifier.fillMaxSize().glassSource(zIndex = 1f).liquidSceneSource()
 
                         ) { currentTab ->
                             when (currentTab) {
-                                Tab.CONNECT -> Crumbleable("home") { ConnectScreen(vm, onToggle = ::toggleVpn, onAddServers = { tab = Tab.SERVERS }) }
+                                Tab.CONNECT -> Crumbleable("home") { ConnectScreen(vm, onToggle = ::toggleVpn, onAddServers = { tab = Tab.SERVERS }, serversOpen = tab == Tab.SERVERS, onServersOpen = { tab = if (it) Tab.SERVERS else Tab.CONNECT }) }
                                 Tab.SERVERS -> Crumbleable("servers") { ServersScreen(vm) }
                                 Tab.SETTINGS -> CompositionLocalProvider(LocalCats provides cats) {
                                     SettingsScreen(vm, homeSignal = settingsHome)
@@ -305,6 +301,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
         StarTouch.feed(ev).let { false } || TouchLag.intercept(ev) { super.dispatchTouchEvent(it) } || super.dispatchTouchEvent(ev)
+
+    override fun onStart() { super.onStart(); vm.visible = true }
+    override fun onStop() { StartGuard.healthy(this); vm.visible = false; super.onStop() }
 
     override fun onResume() {
         net.nexus.app.ui.MotionPrefs.refresh(this)

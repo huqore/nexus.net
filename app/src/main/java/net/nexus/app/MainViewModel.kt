@@ -132,6 +132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Logged out (also by an older build that left them behind): no account servers on the device.
         if (telegramUser.value == null) mutate { NexusSync.withoutNexus(it) }
         ensureSelection()
+        followAutoScan()
         refreshAllSubscriptions(quiet = true)
         startPeriodicHourlyRefresh()
         if (telegramUser.value != null) {
@@ -191,12 +192,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val prefs = getApplication<Application>().getSharedPreferences("selection", android.content.Context.MODE_PRIVATE)
         val lastName = prefs.getString("name", null)
         val lastWl = prefs.getBoolean("wl", false)
-        // Same server by name (exact, then without flags/punctuation); failing that, stay in the same
-        // group: an LTE pick must never silently become a Wi-Fi server (and the other way round).
-        val pick = all.firstOrNull { lastName != null && it.name == lastName }
-            ?: all.firstOrNull { lastName != null && NexusSync.normName(it.name) == NexusSync.normName(lastName) }
-            ?: all.firstOrNull { Store.isWlBypass(it) == lastWl }
-            ?: all.firstOrNull { !Store.isWlBypass(it) } ?: all.first()
+        val pick = NexusSync.replacementFor(all, lastName, lastWl) ?: return
         updateSettings { it.copy(selectedServerId = pick.id) }
     }
 
@@ -225,40 +221,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- adding / refreshing ----------
 
-    fun addInput(text: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            adding.value = true
-            try {
-                val t = text.trim()
-                if (t.startsWith("http://", true) || t.startsWith("https://", true) || net.nexus.app.data.ApiHosts.isNexusSubUrl(t)) {
-                    emit(R.string.error_manual_sub_disabled)
-                    return@launch
-                }
-                val servers = SubscriptionFetcher.parseBody(t)
-                if (servers.isEmpty()) {
-                    emit(R.string.add_fail)
-                } else {
-                    addLocal(servers)
-                    emit(R.string.add_ok, servers.size)
-                }
-            } catch (e: Exception) {
-                emit(R.string.refresh_failed, e.message ?: e.javaClass.simpleName)
-            } finally {
-                adding.value = false
-            }
-        }
-    }
-
-    private fun addLocal(servers: List<Server>) {
-        mutate { list ->
-            val local = list.firstOrNull { it.isLocal }
-                ?: Provider(id = "local", name = getApplication<Application>().getString(R.string.local_provider))
-            val updated = local.copy(servers = local.servers + servers, updatedAt = System.currentTimeMillis())
-            if (list.any { it.isLocal }) list.map { if (it.isLocal) updated else it } else list + updated
-        }
-        ensureSelection()
-    }
-
     /** Keeps ids (and therefore the selected server and ping values) stable across refreshes. */
     private fun mergeServers(old: List<Server>, new: List<Server>): List<Server> = NexusSync.mergeServers(old, new)
 
@@ -274,6 +236,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Subscription is over: no servers to connect to, and a running tunnel would carry nothing. */
     private fun dropNexusServers() {
+        if (providers.value.any(NexusSync::isNexus)) {
+            net.nexus.app.diag.Diag.event("SUB", "not active (${telegramUser.value?.status}): servers removed")
+        }
         mutate { NexusSync.withoutNexus(it) }
         ensureSelection()
         if (VpnState.status.value == VpnStatus.CONNECTED || VpnState.status.value == VpnStatus.CONNECTING) {
@@ -374,12 +339,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshStale(force: Boolean = false) {
-        val limit = if (force) 0L else 30_000L // 30 sec cache freshness
-        providers.value.filter { it.url != null && (force || System.currentTimeMillis() - it.updatedAt > limit) }
-            .forEach { refresh(it.id, quiet = true) }
-    }
-
     // ---------- editing ----------
 
     private var switchJob: Job? = null
@@ -411,25 +370,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleExpanded(providerId: String) =
-        mutate { l -> l.map { if (it.id == providerId) it.copy(expanded = !it.expanded) else it } }
-
-    fun deleteProvider(providerId: String) {
-        mutate { l -> l.filterNot { it.id == providerId } }
-        ensureSelection()
-    }
-
-    fun deleteServer(serverId: String) {
-        mutate { l -> l.map { p -> p.copy(servers = p.servers.filterNot { it.id == serverId }) }
-            .filter { !it.isLocal || it.servers.isNotEmpty() } }
-        ensureSelection()
-    }
-
     // ---------- latency ----------
 
     fun silentUpdateSubscriptions() {
         // The VPN service may have refreshed the servers in the background: start from what is stored.
-        if (pinging.value.isEmpty()) providers.value = store.loadProviders()
+        if (pinging.value.isEmpty()) {
+            providers.value = store.loadProviders()
+            ensureSelection()
+        }
         viewModelScope.launch(Dispatchers.IO) {
             if (telegramUser.value != null) {
                 syncTelegramSubscription(quiet = true)
@@ -457,6 +405,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { measurePings(servers) }
     }
 
+    /** Auto compares servers inside the VPN service: the list shows it like any other ping. */
+    private fun followAutoScan() {
+        viewModelScope.launch {
+            var busy = emptySet<String>()
+            VpnState.scan.collect { s ->
+                val left = s?.let { it.ids - it.pings.keys }.orEmpty()
+                pinging.update { it - (busy - left) + left }
+                busy = left
+            }
+        }
+        viewModelScope.launch {
+            VpnState.scanPings.collect { got ->
+                if (got.isEmpty()) return@collect
+                providers.update { l -> l.map { p -> p.copy(servers = p.servers.map { s -> got[s.id]?.takeIf { it != s.pingMs }?.let { s.copy(pingMs = it) } ?: s }) } }
+                freshPings.update { it + got.keys }
+            }
+        }
+    }
+
     /** Pings just [s] (server hold menu): no cooldown, every other server keeps its value. */
     fun pingOne(s: Server) {
         if (s.id in pinging.value) return
@@ -469,15 +436,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             pinging.update { it + ids }
             runCatching { XrayCore.init(getApplication()) }
             val url = settings.value.testUrl
-            servers.map { s ->
+            // the servers of this network first: the delays the user needs come before the rest
+            val wifi = store.onWifiOrEthernet()
+            // and they are measured alone: a dozen cold cores starting at once would add their own delay
+            servers.partition { Store.isWlBypass(it) != wifi }.toList().forEach { part -> part.map { s ->
                 async {
                     pingGate.withPermit {
-                        val cfg = runCatching { ConfigBuilder.forPing(s) }.getOrNull()
-                        val ms = cfg?.let { c -> runCatching { XrayCore.measure(c, url).toInt() }.getOrNull()?.takeIf { it > 0 } }
-                            // LTE through the CDN: a cold full ping often times out though the tunnel works;
-                            // show the real delay to the CDN entrance instead of "n/a"
-                            ?: cfg?.takeIf { Store.isWlBypass(s) }?.let { net.nexus.app.core.CdnPing.measure(it).takeIf { v -> v > 0 } }
-                            ?: -2
+                        val ms = net.nexus.app.core.ServerPing.measure(s, url)
                         // Always the fresh result: keeping the last good value hid every new measurement
                         // (a server showed the same 73 ms all day). Refreshes keep it via mergeServers.
                         providers.update { l -> l.map { p -> p.copy(servers = p.servers.map { if (it.id == s.id) it.copy(pingMs = ms) else it }) } }
@@ -486,14 +451,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         s.id to ms
                     }
                 }
-            }.awaitAll()
+            }.awaitAll() }
             store.saveProviders(providers.value)
             pinging.update { it - ids }
         }
-    }
-
-    fun pingProvider(providerId: String) {
-        providers.value.firstOrNull { it.id == providerId }?.let { pingServers(it.servers) }
     }
 
     /** Re-measures the selected server's latency (also runs automatically after connecting). */
@@ -515,7 +476,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         updateSettings { it.copy(splitApps = if (pkg in it.splitApps) it.splitApps - pkg else it.splitApps + pkg) }
         reapplyTunnel()
     }
-    fun setSplitApps(apps: Set<String>) { updateSettings { it.copy(splitApps = apps) }; reapplyTunnel() }
 
     private var reapplyJob: Job? = null
 
@@ -536,21 +496,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             NexusVpnService.start(getApplication(), id)
         }
     }
-    fun setTestUrl(url: String) = updateSettings { it.copy(testUrl = url.trim().ifEmpty { Settings().testUrl }) }
-    fun setFontScale(scale: Float) = updateSettings { it.copy(fontScale = scale) }
     fun setAutoCheckUpdates(enabled: Boolean) = updateSettings { it.copy(autoCheckUpdates = enabled) }
     fun setAutoConnectOnBoot(enabled: Boolean) = updateSettings { it.copy(autoConnectOnBoot = enabled) }
     fun setHapticIntensity(intensity: net.nexus.app.data.HapticIntensity) = updateSettings { it.copy(hapticIntensity = intensity) }
     fun setKillSwitch(enabled: Boolean) = updateSettings { it.copy(killSwitch = enabled) }
     fun setBypassRussianApps(enabled: Boolean) { updateSettings { it.copy(bypassRussianApps = enabled) }; reapplyTunnel() }
-    fun setAutoNetworkSwitch(enabled: Boolean) {
-        updateSettings { it.copy(autoNetworkSwitch = enabled) }
-        store.autoLockedServerId = null // re-pick for the current network next time Auto connects
-    }
+    fun setAutoNetworkSwitch(enabled: Boolean) = updateSettings { it.copy(autoNetworkSwitch = enabled) }
     fun setBlockAds(enabled: Boolean) = updateSettings { it.copy(blockAds = enabled) }
     fun setAppTheme(theme: net.nexus.app.data.AppTheme) = updateSettings { it.copy(appTheme = theme) }
-    fun setAppFont(font: net.nexus.app.data.AppFont) = updateSettings { it.copy(appFont = font) }
     fun setDesignStyle(style: net.nexus.app.data.DesignStyle) = updateSettings { it.copy(designStyle = style) }
+    fun setNexusGrid(on: Boolean) = updateSettings { it.copy(nexusGrid = on, nexusBgLevel = if (it.nexusBgLevel == 0) 3 else it.nexusBgLevel) }
+    fun setNexusBgLevel(v: Int) = updateSettings { it.copy(nexusBgLevel = v.coerceIn(0, 5)) }
     fun setShowStars(on: Boolean) = updateSettings { it.copy(showStars = on) }
     fun setStarLevel(v: Int) = updateSettings { it.copy(starLevel = v.coerceIn(1, 5)) }
     fun setFluentBloom(v: Int) = updateSettings { it.copy(fluentBloom = v.coerceIn(0, 5)) }
@@ -574,8 +530,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         net.nexus.app.ui.AppIconManager.applyIcon(getApplication(), icon)
         net.nexus.app.vpn.NexusVpnService.instance?.refreshNotification()
     }
-
-    fun setUse3dGlobe(enabled: Boolean) = updateSettings { it.copy(use3dGlobe = enabled) }
 
     /**
      * Settings file for moving to another phone: theme and style, connection options (kill switch,
@@ -603,7 +557,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (imported.appIcon != before.appIcon) setAppIcon(imported.appIcon)
         root.optString("language", "")
     }.getOrNull()
-    fun setThemeGridMode(grid: Boolean) = updateSettings { it.copy(themeGridMode = grid) }
 
     // ---------- updates ----------
 
@@ -771,13 +724,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val isWebLoggingIn = MutableStateFlow(false)
     val webLoginError = MutableStateFlow<String?>(null)
 
+    /** The activity is on screen (set by MainActivity). */
+    @Volatile var visible = false
+
     fun startPeriodicSessionWatchdog() {
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
-                // If VPN is actively connected, NexusVpnService handles periodic heartbeat.
-                // We check every 25 seconds when VPN is disconnected to avoid unnecessary duplicate polling.
-                val interval = if (net.nexus.app.vpn.VpnState.status.value == net.nexus.app.vpn.VpnStatus.CONNECTED) 30_000L else 20_000L
-                delay(interval)
+                // Only while the app is on screen: coming back to it checks at once (checkAndSyncOnResume),
+                // and with the VPN on NexusVpnService checks every minute by itself.
+                delay(30_000L)
+                if (!visible || net.nexus.app.vpn.VpnState.status.value == net.nexus.app.vpn.VpnStatus.CONNECTED) continue
                 val user = telegramUser.value
                 if (user != null) {
                     val hwid = store.getOrCreateHwid()

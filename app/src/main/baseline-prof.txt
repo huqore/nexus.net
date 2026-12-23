@@ -1,0 +1,9 @@
+# Drawing and screens: compiled ahead of time instead of being interpreted on the first runs.
+HSPLnet/nexus/app/ui/**->**(**)**
+HSPLnet/nexus/app/MainActivity**->**(**)**
+HSPLnet/nexus/app/MainViewModel**->**(**)**
+HSPLnet/nexus/app/data/**->**(**)**
+Lnet/nexus/app/ui/**;
+Lnet/nexus/app/data/**;
+Lnet/nexus/app/MainActivity;
+Lnet/nexus/app/MainViewModel;

@@ -31,7 +31,6 @@ class Store(context: Context) {
             splitApps = (0 until apps.length()).map { apps.getString(it) }.toSet(),
             testUrl = o.optString("testUrl").ifBlank { Settings().testUrl },
             selectedServerId = o.optString("selectedServerId").ifEmpty { null },
-            fontScale = o.optDouble("fontScale", 1.0).toFloat(),
             autoCheckUpdates = o.optBoolean("autoCheckUpdates", true),
             autoConnectOnBoot = o.optBoolean("autoConnectOnBoot", false),
             hapticIntensity = runCatching { HapticIntensity.valueOf(o.optString("hapticIntensity", "MEDIUM")) }.getOrDefault(HapticIntensity.MEDIUM),
@@ -45,13 +44,15 @@ class Store(context: Context) {
             appFont = AppFont.fromId(o.optString("appFont", "russo_one")),
             use3dGlobe = o.optBoolean("use3dGlobe", true),
             themeGridMode = o.optBoolean("themeGridMode", true),
-            designStyle = DesignStyle.fromId(o.optString("designStyle", "material3")),
+            designStyle = styleFrom(o),
+            nexusGrid = o.optBoolean("nexusGrid", false),
+            nexusBgLevel = o.optInt("nexusBgLevel", 3).coerceIn(0, 5),
             customAccent = o.optInt("customAccent", Settings().customAccent),
             customBg = o.optInt("customBg", Settings().customBg),
             customParticles = CustomParticles.fromId(o.optString("customParticles", "none")),
             customParticleColor = o.optInt("customParticleColor", 0),
             bypassRussianApps = o.optBoolean("bypassRussianApps", false),
-            autoNetworkSwitch = true, // toggle removed from Settings (5.0): auto always follows the network
+            autoNetworkSwitch = o.optBoolean("autoNetworkSwitch", true),
             showStars = o.optBoolean("showStars", true),
             starLevel = o.optInt("starLevel", 3).coerceIn(1, 5),
             fluentBloom = o.optInt("fluentBloom", 3).coerceIn(0, 5),
@@ -79,7 +80,6 @@ class Store(context: Context) {
             .put("splitApps", JSONArray(s.splitApps.toList()))
             .put("testUrl", s.testUrl)
             .put("selectedServerId", s.selectedServerId)
-            .put("fontScale", s.fontScale.toDouble())
             .put("autoCheckUpdates", s.autoCheckUpdates)
             .put("autoConnectOnBoot", s.autoConnectOnBoot)
             .put("hapticIntensity", s.hapticIntensity.name)
@@ -91,6 +91,8 @@ class Store(context: Context) {
             .put("use3dGlobe", s.use3dGlobe)
             .put("themeGridMode", s.themeGridMode)
             .put("designStyle", s.designStyle.id)
+            .put("nexusGrid", s.nexusGrid)
+            .put("nexusBgLevel", s.nexusBgLevel)
             .put("customAccent", s.customAccent)
             .put("customBg", s.customBg)
             .put("customParticles", s.customParticles.id)
@@ -157,12 +159,30 @@ class Store(context: Context) {
         get() = prefs.getString("auto_locked_server", null)
         set(value) = prefs.edit().putString("auto_locked_server", value).apply()
 
+    /** Servers Auto should compare right now, and the ones to try when none of them answers. */
+    fun autoCandidates(): Pair<List<Server>, List<Server>> {
+        val all = connectableServers()
+        val first = autoCandidates(all, onWifiOrEthernet(), loadSettings().autoNetworkSwitch)
+        return first to all - first.toSet()
+    }
+
+    /** Auto had to take a server of the other group, nobody in the right one was alive: the lock holds while this network lasts. */
+    private var autoFallback: String?
+        get() = prefs.getString("auto_fallback", null)
+        set(value) = prefs.edit().putString("auto_fallback", value).apply()
+
+    /** Locks Auto onto the winner of the comparison; null = nobody answered. */
+    fun lockAuto(best: Server?, fallback: Boolean) {
+        autoLockedServerId = best?.id
+        autoFallback = best?.takeIf { fallback }?.let { "${onWifiOrEthernet()}|${it.id}" }
+    }
+
     private fun connectableServers(): List<Server> =
         loadProviders().flatMap { it.servers }.filter { it.outbounds != null || it.fullConfig != null }
 
     /**
-     * Auto mode picks a server ONCE and then sticks to it (no periodic re-pinging/switching).
-     * It re-picks only when the locked server disappears from the subscription, or when the
+     * Auto mode compares the servers when the user connects (NexusVpnService.compareForAuto) and then sticks
+     * to the winner (no periodic re-pinging/switching). While connected it re-picks only when the locked server disappears from the subscription, or when the
      * user taps "Auto-select" again (MainViewModel clears the lock).
      */
     fun resolveAutoServer(): Server? {
@@ -182,7 +202,7 @@ class Store(context: Context) {
     fun peekAutoServer(servers: List<Server>? = null): Server? {
         val all = (servers ?: loadProviders().flatMap { it.servers }).filter { it.outbounds != null || it.fullConfig != null }
         autoLockedServerId?.let { id -> all.firstOrNull { it.id == id }?.takeIf { lockStillFits(it, all) }?.let { return it } }
-        return findNextBestServer(null, all)
+        return (if (loadSettings().autoNetworkSwitch) pickForNetwork(all, onWifiOrEthernet()) else null) ?: findNextBestServer(null, all)
     }
 
     /**
@@ -192,6 +212,7 @@ class Store(context: Context) {
      */
     private fun lockStillFits(s: Server, all: List<Server>? = null): Boolean {
         val wifi = onWifiOrEthernet()
+        if (autoFallback == "$wifi|${s.id}") return true
         // Following the network: the lock must belong to this network's group (Wi-Fi vs mobile)
         if (loadSettings().autoNetworkSwitch && (all ?: connectableServers()).any { isWlBypass(it) }) return isWlBypass(s) != wifi
         return !isWlBypass(s) || !wifi
@@ -215,6 +236,17 @@ class Store(context: Context) {
         null -> null
         AUTO_SERVER_ID -> resolveAutoServer()
         else -> loadProviders().asSequence().flatMap { it.servers.asSequence() }.firstOrNull { it.id == id }
+    }
+
+    /**
+     * The server to connect to when [id] is not in the list any more (renamed or removed node, a list that
+     * came back after a renewal). The new pick is saved, so the app, widgets and tile agree on it.
+     */
+    fun replaceLostServer(): Server? {
+        val sel = prefsContext.getSharedPreferences("selection", Context.MODE_PRIVATE)
+        val pick = NexusSync.replacementFor(connectableServers(), sel.getString("name", null), sel.getBoolean("wl", false)) ?: return null
+        saveSettings(loadSettings().copy(selectedServerId = pick.id))
+        return pick
     }
 
     fun loadTelegramUser(): net.nexus.app.auth.TelegramUser? = runCatching {
@@ -263,11 +295,24 @@ class Store(context: Context) {
         set(value) = prefs.edit().putString("last_expiry_notified_day", value).apply()
 
     companion object {
+        /**
+         * Saved style. NEXUS became the main one in 5.3: settings written before it (no NEXUS keys in them)
+         * that sat on the old default move over once; a deliberate Liquid Glass / Fluent choice stays.
+         */
+        internal fun styleFrom(o: JSONObject): DesignStyle {
+            val saved = DesignStyle.fromId(o.optString("designStyle", "nexus"))
+            return if (saved == DesignStyle.MATERIAL3 && !o.has("nexusBgLevel")) DesignStyle.NEXUS else saved
+        }
+
         /** Wi-Fi -> regular servers, mobile data -> whitelist-bypass servers; lowest ping first. Null if that group is empty. */
         fun pickForNetwork(servers: List<Server>, onWifi: Boolean): Server? {
             val pool = servers.filter { isWlBypass(it) != onWifi }
             return pool.filter { it.pingMs > 0 }.minByOrNull { it.pingMs } ?: pool.firstOrNull()
         }
+
+        /** Who Auto chooses from: the servers of this network ([follow]), otherwise the ordinary ones; everybody if that group is empty. */
+        fun autoCandidates(all: List<Server>, onWifi: Boolean, follow: Boolean): List<Server> =
+            all.filter { if (follow) isWlBypass(it) != onWifi else !isWlBypass(it) }.ifEmpty { all }
 
         const val AUTO_SERVER_ID = "__auto__"
 

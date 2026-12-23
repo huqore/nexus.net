@@ -235,26 +235,10 @@ fun FlagBox(name: String, size: Dp = 42.dp, circle: Boolean = false) {
 private fun AnnotatedString.Builder.part(text: String, color: Color) =
     withStyle(SpanStyle(color = color)) { append(text) }
 
-/** "VLESS · XHTTP · REALITY · JSON" with the same colour coding as the reference. */
-@Composable
-fun TagLine(s: Server) {
-    val text = buildAnnotatedString {
-        part(protoLabel(s.protocol), if (s.protocol == "shadowsocks") NX.green else NX.accent)
-        part(" - ", NX.muted)
-        part(s.network.uppercase(), NX.muted2)
-        if (s.security != "none") {
-            part(" - ", NX.muted); part(s.security.uppercase(), NX.accent)
-        }
-        part(" - ", NX.muted)
-        part(s.source, if (s.source == "JSON") NX.yellow else NX.purple)
-    }
-    Text(text, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-}
-
 @Composable
 fun PingBadge(ms: Int, loading: Boolean) {
     if (loading) {
-        CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = NX.accent)
+        NxSpinner(13.dp, NX.accent)
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -309,7 +293,7 @@ fun ServerRow(
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = if (NX.style == DesignStyle.MATERIAL3) androidx.compose.material3.ripple() else null,
+                indication = nxIndication(),
                 onClick = onClick,
             )
             // M3 one-line list item with a leading avatar: 56dp minimum.
@@ -330,69 +314,6 @@ fun ServerRow(
         )
         Spacer(Modifier.width(6.dp))
         PingBadge(server.pingMs, pinging)
-    }
-}
-
-@Composable
-fun IconCircleButton(icon: ImageVector, onClick: () -> Unit, spinning: Boolean = false) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        if (isPressed) 0.88f else 1f,
-        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
-        label = "iconBtnPress"
-    )
-
-    val angle = if (spinning) {
-        val t = rememberInfiniteTransition(label = "spin")
-        t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "a").value
-    } else 0f
-    Box(
-        Modifier
-            .size(44.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(CircleShape)
-            .background(NX.iconBtn)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = NX.muted2, modifier = Modifier.size(22.dp).rotate(angle)) }
-}
-
-@Composable
-private fun LinkChip(icon: ImageVector, label: String, color: Color, url: String) {
-    val uri = LocalUriHandler.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        if (isPressed) 0.94f else 1f,
-        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "linkChipPress"
-    )
-
-    Row(
-        Modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(RoundedCornerShape(14.dp))
-            .background(NX.chip)
-            .clickable(interactionSource = interactionSource, indication = null) {
-                runCatching { uri.openUri(url) }
-            }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, color = color, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -483,20 +404,6 @@ private fun ServerGroup(
     }
 }
 
-/** ProviderCard wired to the view model; used by both the Connect and Servers screens. */
-@Composable
-fun BoundProviderCard(vm: MainViewModel, p: Provider, selectedId: String?, refreshing: Set<String>, pinging: Set<String>) {
-    ProviderCard(
-        p = p, selectedId = selectedId, refreshing = p.id in refreshing, pinging = pinging,
-        onToggle = { vm.toggleExpanded(p.id) },
-        onRefresh = { vm.refresh(p.id) },
-        onPingAll = { vm.pingProvider(p.id) },
-        onDeleteProvider = { vm.deleteProvider(p.id) },
-        onSelect = { vm.select(it.id) },
-        onDeleteServer = { vm.deleteServer(it.id) },
-    )
-}
-
 // ---------------------------------------------------------------- bottom bar
 
 /** Bottom bar tabs. The compact home (server list + connect bar) drops the Servers tab. */
@@ -522,6 +429,12 @@ fun FloatingNavBar(
     onSlideTick: () -> Unit = {},
     compact: Boolean = false,
 ) {
+    if (NX.nexus) {
+        Box(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = nexusDockBottom()), contentAlignment = Alignment.Center) {
+            NexusDock(NavTabs, selected, onSelect, onSlideTick, compact)
+        }
+        return
+    }
     val style = NX.style
     // Compact bar: no labels. A tap needs none (the screen changes); holding a finger on the bar
     // shows the label of the tab under it, and the label glides along while the finger slides.

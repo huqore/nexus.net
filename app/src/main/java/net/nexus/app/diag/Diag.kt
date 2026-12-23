@@ -82,6 +82,9 @@ object Diag {
         ts to text.substringAfter('\n')
     }.getOrNull()
 
+    /** When the last Java crash was written down, 0 if never. */
+    internal fun crashTime(ctx: Context): Long = lastCrash(ctx)?.first ?: 0L
+
     private data class Exit(val ts: Long, val reason: String, val bad: Boolean, val text: String)
 
     private fun exits(ctx: Context): List<Exit> {
@@ -111,6 +114,8 @@ object Diag {
                     e.reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE
                 val trace = if (e.reason == ApplicationExitInfo.REASON_ANR) runCatching {
                     e.traceInputStream?.bufferedReader()?.use { r -> r.lineSequence().take(60).joinToString("\n") }
+                }.getOrNull() else if (e.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && Build.VERSION.SDK_INT >= 31) runCatching {
+                    e.traceInputStream?.use { Tombstone.read(it.readBytes()) }?.prependIndent("    ")
                 }.getOrNull() else null
                 val text = buildString {
                     append(stamp(e.timestamp)).append("  ").append(reason)
@@ -180,6 +185,7 @@ object Diag {
             appendLine("abi: ${Build.SUPPORTED_ABIS.joinToString()}")
             appendLine("ram: total ${mem.totalMem / 1_048_576}MB, free ${mem.availMem / 1_048_576}MB, lowRam=${am?.isLowRamDevice}, appLimit=${am?.memoryClass}MB")
             appendLine("screen: ${cfg.screenWidthDp}x${cfg.screenHeightDp}dp sw${cfg.smallestScreenWidthDp}dp, density ${ctx.resources.displayMetrics.densityDpi}, ui=$uiType")
+            appendLine("graphics: shaders=${net.nexus.app.ui.LiquidBackdrop.supported} plain=${net.nexus.app.ui.Perf.plain} weakPhone=${net.nexus.app.ui.Perf.low} gpu=${net.nexus.app.ui.Perf.gpu.ifBlank { "?" }}, start=${StartGuard.mode} failed=${StartGuard.fails}")
             appendLine("network: $netType")
             appendLine("vpn: ${vpn.status.value}${vpn.serverName.value?.let { " · $it" } ?: ""}${vpn.error.value?.let { " · error: $it" } ?: ""}")
             if (settings != null) {
@@ -188,6 +194,13 @@ object Diag {
                         "ruApps=${settings.bypassRussianApps} autoNet=${settings.autoNetworkSwitch} design=${settings.designStyle}"
                 )
             }
+            runCatching {
+                val servers = store.loadProviders().flatMap { it.servers }
+                val sel = settings?.selectedServerId
+                val pick = when { sel == null || sel == net.nexus.app.data.Store.AUTO_SERVER_ID -> "auto"; servers.any { it.id == sel } -> "ok"; else -> "missing" }
+                appendLine("subscription: ${store.loadTelegramUser()?.status ?: "signed out"}, servers ${servers.size}, selected $pick")
+            }
+            appendLine("system font scale: ${cfg.fontScale}")
             val ex = exits(ctx)
             if (ex.isNotEmpty()) {
                 appendLine()

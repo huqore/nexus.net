@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,14 +66,16 @@ fun CompactHome(vm: MainViewModel, onToggle: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val fluentBar = NX.style == DesignStyle.FLUENT
     // the same clearance the big-button home keeps above the floating bar, minus the gap it leaves
-    val navRoom = if (settings.navCompact) (if (fluentBar) 92.dp else 112.dp) else if (fluentBar) 100.dp else 120.dp
+    val navRoom = if (NX.nexus) nexusDockBottom() + if (settings.navCompact) 74.dp else 82.dp
+    else if (settings.navCompact) (if (fluentBar) 92.dp else 112.dp) else if (fluentBar) 100.dp else 120.dp
     val barH = 72.dp
     // The list runs under the translucent connect bar and dissolves there, no hard edge
     Box(Modifier.fillMaxSize()) {
         ServersScreen(vm, header = ServersHeader.BRAND, bottomPad = navRoom + barH + 20.dp, bottomFade = navRoom + barH + 48.dp)
         ConnectBar(
             vm, onToggle,
-            Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = navRoom).height(barH),
+            Modifier.align(Alignment.BottomCenter).padding(start = if (NX.nexus) 16.dp else 14.dp, end = if (NX.nexus) 16.dp else 14.dp, bottom = navRoom)
+                .then(if (NX.nexus) Modifier.widthIn(max = 420.dp) else Modifier).height(barH),
         )
     }
 }
@@ -114,18 +117,18 @@ private fun ConnectBar(vm: MainViewModel, onToggle: () -> Unit, modifier: Modifi
     val shape = when (style) {
         DesignStyle.FLUENT -> nxCardShape(22.dp)
         DesignStyle.LIQUID_GLASS -> RoundedCornerShape(percent = 50)
-        DesignStyle.MATERIAL3 -> RoundedCornerShape(28.dp)
+        else -> if (NX.nexus) CircleShape else RoundedCornerShape(28.dp)
     }
     Row(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .then(
-                when (style) {
+                if (NX.nexus) Modifier.nexusPanel(shape) else when (style) {
                     // translucent tonal surface: the servers behind it still show
                     DesignStyle.MATERIAL3 -> Modifier.background(NX.md3.surfaceContainerHigh.copy(alpha = 0.92f))
                     DesignStyle.LIQUID_GLASS -> Modifier.glassBlur().background(NX.card.copy(alpha = 0.8f)).nxBorder(shape)
-                    DesignStyle.FLUENT -> Modifier.background(NX.card.copy(alpha = 0.94f)).nxBorder(shape)
+                    else -> Modifier.background(NX.card.copy(alpha = 0.94f)).nxBorder(shape)
                 }
             )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = nxIndication(), role = Role.Switch) {
@@ -179,7 +182,7 @@ private fun PowerToggle(on: Boolean, connecting: Boolean, m3ShapeId: String) {
         }, tween(250), label = "toggleIcon",
     )
     val x by animateDpAsState(if (on) 30.dp else 0.dp, spring(dampingRatio = 0.7f, stiffness = 500f), label = "toggleX")
-    val thumbShape: androidx.compose.ui.graphics.Shape = if (m3) {
+    val thumbShape: androidx.compose.ui.graphics.Shape = if (m3 && !NX.nexus) {
         val id = ButtonShapes.pickable(m3ShapeId).let { if (it == ButtonShapes.LIVE) ButtonShapes.LIVE_CYCLE[0] else it }
         remember(id) { PolarShape(ButtonShapes.radii(id)) }
     } else CircleShape

@@ -33,7 +33,7 @@ private val demoProvider = Provider(
 
 @Composable
 private fun StyleShowcase(style: DesignStyle, theme: AppTheme = AppTheme.BASE) {
-    NexusTheme(fontScale = 1f, appTheme = theme, designStyle = style) {
+    NexusTheme(appTheme = theme, designStyle = style) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ProviderCard(

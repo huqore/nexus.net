@@ -63,8 +63,8 @@ android {
         applicationId = "net.nexus.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 71
-        versionName = "5.2.0"
+        versionCode = 72
+        versionName = "5.3.0"
     }
 
     splits {
@@ -110,7 +110,11 @@ android {
     }
 
     packaging {
-        jniLibs { useLegacyPackaging = true }
+        jniLibs {
+            useLegacyPackaging = true
+            // 32-bit x86: no such phones or tablets any more, 14 MB in every download
+            excludes += "lib/x86/**"
+        }
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
     }
 }

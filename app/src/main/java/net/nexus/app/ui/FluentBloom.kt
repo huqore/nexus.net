@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -35,6 +36,9 @@ fun FluentBloom(accent: Color, accentLight: Color, level: Int, modifier: Modifie
     )
     val strength = 0.25f + 0.15f * level.coerceIn(1, 5)
     val petal = remember { Path() }
+    val status by net.nexus.app.vpn.VpnState.status.collectAsStateWithLifecycle()
+    val prism by androidx.compose.animation.core.animateFloatAsState(prismShare(status), tween(1100), label = "bloomPrism")
+    val hues = remember(accent, prism, NX.isLightTheme) { if (prism > .01f) rainbowAround(accent, prism * .8f, NX.isLightTheme) else null }
     Canvas(modifier.fillMaxSize().graphicsLayer()) {
         val w = size.width; val h = size.height
         // mica: faint accent tint from the top, a little deeper at the corner where the bloom lives
@@ -49,7 +53,7 @@ fun FluentBloom(accent: Color, accentLight: Color, level: Int, modifier: Modifie
             val sway = sin(ph + i * 1.3f) * 5f
             val l = len * (0.78f + 0.22f * sin(ph * 0.5f + i).let { (it + 1f) / 2f })
             val wid = l * (0.20f - 0.03f * k)
-            val col = lerp(accent, accentLight, k)
+            val col = hues?.get(i * 2) ?: lerp(accent, accentLight, k)
             // a long soft ribbon: narrow at the focus, wide in the middle, rounded at the tip
             petal.reset()
             petal.moveTo(focus.x, focus.y)

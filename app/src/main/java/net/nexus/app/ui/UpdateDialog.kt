@@ -1,11 +1,8 @@
 package net.nexus.app.ui
 
+import androidx.compose.animation.core.animateFloat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,12 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Security
@@ -30,11 +27,9 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +53,6 @@ import net.nexus.app.update.AppReleaseInfo
 import net.nexus.app.update.UpdateInstaller
 import net.nexus.app.update.UpdateState
 import java.io.File
-import java.util.Locale
 
 @Composable
 fun UpdateDialog(
@@ -130,201 +123,128 @@ private fun AvailableDialog(
         }
     }
 
-    val shape = RoundedCornerShape(28.dp)
+    DialogFrame(
+        onDismiss = onDismiss,
+        icon = nxIcon(Icons.Filled.SystemUpdate, NexusIcons.Download), tint = NX.accentLight,
+        title = stringResource(R.string.update_dialog_title),
+        subtitle = {
+            Text("v${BuildConfig.VERSION_NAME} → v${release.versionName}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NX.accentLight)
+            // on its own line: next to the versions it was squeezed into a one-word column
+            if (release.downloadSize > 0) Text(
+                if (release.patch != null) stringResource(R.string.update_patch_size, formatMb(release.downloadSize), formatMb(release.apkSize))
+                else formatMb(release.downloadSize),
+                fontSize = 12.sp, color = NX.muted,
+            )
+        },
+        actions = {
+            if (!hasInstallPermission) {
+                PermissionNote(stringResource(R.string.update_permission_required), stringResource(R.string.update_permission_pre_hint))
+                MainButton(stringResource(R.string.update_btn_grant_permission), nxIcon(Icons.Filled.Security, NexusIcons.ShieldAlert), NX.yellow, Color.Black) {
+                    askedPermission = true
+                    UpdateInstaller.openInstallPermissionSettings(ctx)
+                }
+            } else MainButton(stringResource(R.string.update_btn_update), nxIcon(Icons.Filled.Download, NexusIcons.Download), NX.accent, NX.onAccent, onUpdate)
+            QuietButton(stringResource(R.string.update_btn_later), onDismiss)
+        },
+    ) {
+        Text(stringResource(R.string.update_changelog_title), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = NX.muted2)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            release.changelog.ifBlank { stringResource(R.string.update_no_changelog) },
+            fontSize = 14.sp, color = NX.text, lineHeight = 20.sp,
+        )
+    }
+}
+
+/**
+ * One frame for every update dialog: the header and the buttons are always on screen, only the middle
+ * scrolls. Before, a long text pushed the buttons off a small screen and the update could not be started.
+ */
+@Composable
+private fun DialogFrame(
+    onDismiss: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: @Composable () -> Unit,
+    actions: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    dismissable: Boolean = true,
+    body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable),
     ) {
-        Box(
-            modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth()
-                .nxDialogSurface(shape)
-                .padding(22.dp)
+        Column(
+            Modifier.padding(horizontal = 20.dp, vertical = 24.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .nxDialogSurface(RoundedCornerShape(28.dp)).padding(20.dp),
         ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(NX.accentDim),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SystemUpdate,
-                            contentDescription = null,
-                            tint = NX.accentLight,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.update_dialog_title),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NX.text
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                fontSize = 13.sp,
-                                color = NX.muted
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = NX.accentLight,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "v${release.versionName}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = NX.accentLight
-                            )
-                            if (release.downloadSize > 0) {
-                                Text(
-                                    text = if (release.patch != null)
-                                        "• " + stringResource(R.string.update_patch_size, formatMb(release.downloadSize), formatMb(release.apkSize))
-                                    else "• ${formatMb(release.downloadSize)}",
-                                    fontSize = 12.sp,
-                                    color = NX.muted
-                                )
-                            }
-                        }
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
                 }
-
-                Spacer(Modifier.height(18.dp))
-
-                Text(
-                    text = stringResource(R.string.update_changelog_title),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = NX.muted2
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                val changelogText = release.changelog.ifBlank {
-                    stringResource(R.string.update_no_changelog)
-                }
-                val scrollState = rememberScrollState()
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 60.dp, max = 160.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(NX.bg)
-                        .nxBorder(RoundedCornerShape(16.dp))
-                        .padding(14.dp)
-                        .verticalScroll(scrollState)
-                ) {
-                    Text(
-                        text = changelogText,
-                        fontSize = 13.sp,
-                        color = NX.text,
-                        lineHeight = 18.sp
-                    )
-                }
-
-                if (!hasInstallPermission) {
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(NX.yellow.copy(alpha = 0.12f))
-                            .border(1.dp, NX.yellow.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Security,
-                                contentDescription = null,
-                                tint = NX.yellow,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.update_permission_required),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NX.text
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.update_permission_pre_hint),
-                                    fontSize = 12.sp,
-                                    color = NX.muted2,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(22.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.textButtonColors(contentColor = NX.muted2)
-                    ) {
-                        Text(stringResource(R.string.update_btn_later))
-                    }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    if (!hasInstallPermission) {
-                        Button(
-                            onClick = {
-                                askedPermission = true
-                                UpdateInstaller.openInstallPermissionSettings(ctx)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NX.yellow,
-                                contentColor = Color.Black
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Filled.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.update_btn_grant_permission), fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Button(
-                            onClick = onUpdate,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NX.accent,
-                                contentColor = NX.onAccent
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.update_btn_update), fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = NX.text)
+                    subtitle()
                 }
             }
+            Column(
+                Modifier.padding(vertical = 18.dp).weight(1f, fill = false).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                content = body,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), content = actions)
         }
+    }
+}
+
+@Composable
+private fun MainButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    color: Color,
+    ink: Color,
+    onClick: () -> Unit,
+) = MainButton(text, icon, color, ink, true, onClick)
+
+@Composable
+private fun MainButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    color: Color,
+    ink: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) = if (NX.nexus) NexusButton(text, icon, Modifier.fillMaxWidth(), enabled = enabled, color = color, ink = ink, onClick = onClick) else Button(
+    onClick = onClick,
+    enabled = enabled,
+    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+    shape = RoundedCornerShape(26.dp),
+    colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = ink),
+) {
+    if (icon != null) {
+        Icon(icon, null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}
+
+@Composable
+private fun QuietButton(text: String, onClick: () -> Unit) = if (NX.nexus) NexusTextButton(text, Modifier.fillMaxWidth(), NX.md3.onSurfaceVariant, onClick = onClick) else TextButton(
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    colors = ButtonDefaults.textButtonColors(contentColor = NX.muted2),
+) { Text(text) }
+
+@Composable
+private fun PermissionNote(title: String, hint: String?) = Row(
+    Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(NX.yellow.copy(alpha = 0.12f)).padding(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    Icon(nxIcon(Icons.Filled.Security, NexusIcons.ShieldAlert), null, tint = NX.yellow, modifier = Modifier.size(22.dp))
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NX.text, lineHeight = 17.sp)
+        if (hint != null) Text(hint, fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
     }
 }
 
@@ -338,113 +258,30 @@ private fun DownloadingDialog(
     assembling: Boolean = false,
     onCancel: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
-    Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth()
-                .nxDialogSurface(shape)
-                .padding(22.dp)
-        ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(NX.accentDim),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = null,
-                            tint = NX.accentLight,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(
-                                when {
-                                    assembling -> R.string.update_assembling
-                                    isPatch -> R.string.update_downloading_patch
-                                    else -> R.string.update_downloading
-                                }
-                            ),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NX.text
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "v${release.versionName}",
-                            fontSize = 13.sp,
-                            color = NX.muted
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                if (progress >= 0f) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = NX.accent,
-                        trackColor = NX.cardBorder,
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = NX.accent,
-                        trackColor = NX.cardBorder,
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val percent = if (progress >= 0f) "${(progress * 100).toInt()}%" else "…"
-                    Text(percent, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NX.accentLight)
-
-                    if (!assembling) {
-                        val downloadedStr = formatMb(bytesDownloaded)
-                        val totalStr = if (totalBytes > 0) formatMb(totalBytes) else "…"
-                        Text("$downloadedStr / $totalStr", fontSize = 12.sp, color = NX.muted)
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    OutlinedButton(
-                        onClick = onCancel,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NX.muted2)
-                    ) {
-                        Text(stringResource(R.string.update_btn_cancel))
-                    }
-                }
+    DialogFrame(
+        onDismiss = {}, dismissable = false,
+        icon = nxIcon(Icons.Filled.Download, NexusIcons.Download), tint = NX.accentLight,
+        title = stringResource(
+            when {
+                assembling -> R.string.update_assembling
+                isPatch -> R.string.update_downloading_patch
+                else -> R.string.update_downloading
             }
+        ),
+        subtitle = { Text("v${release.versionName}", fontSize = 13.sp, color = NX.muted) },
+        actions = { QuietButton(stringResource(R.string.update_btn_cancel), onCancel) },
+    ) {
+        val bar = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+        if (NX.nexus) NexusBar(progress)
+        else if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = bar, color = NX.accent, trackColor = NX.cardBorder)
+        else LinearProgressIndicator(modifier = bar, color = NX.accent, trackColor = NX.cardBorder)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (progress >= 0f) "${(progress * 100).toInt()}%" else "…", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NX.accentLight)
+            if (!assembling) Text(
+                "${formatMb(bytesDownloaded)} / ${if (totalBytes > 0) formatMb(totalBytes) else "…"}",
+                fontSize = 12.sp, color = NX.muted,
+            )
         }
     }
 }
@@ -459,151 +296,49 @@ private fun ReadyDialog(
     val ctx = LocalContext.current
     var hasInstallPermission by remember { mutableStateOf(UpdateInstaller.canInstallApk(ctx)) }
 
-    // Re-check permission and auto-launch installer if permission is already granted
-    LaunchedEffect(Unit) {
-        val granted = UpdateInstaller.canInstallApk(ctx)
-        hasInstallPermission = granted
-        if (granted) {
+    // Starts the installer at once when the permission is there, also after it was granted in the system
+    // settings (it used to be checked only once, so the dialog kept asking for it after the return).
+    var launched by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        hasInstallPermission = UpdateInstaller.canInstallApk(ctx)
+        if (hasInstallPermission && !launched) {
+            launched = true
             onInstall()
         }
+        onPauseOrDispose { }
     }
 
-    val shape = RoundedCornerShape(28.dp)
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    DialogFrame(
+        onDismiss = onDismiss,
+        icon = nxIcon(Icons.Filled.CheckCircle, NexusIcons.Check), tint = NX.green,
+        title = stringResource(R.string.update_ready_title),
+        subtitle = { Text("v${release.versionName}", fontSize = 13.sp, color = NX.muted) },
+        actions = {
+            if (!hasInstallPermission) {
+                PermissionNote(stringResource(R.string.update_permission_required), null)
+                MainButton(stringResource(R.string.update_btn_grant_permission), nxIcon(Icons.Filled.Security, NexusIcons.ShieldAlert), NX.yellow, Color.Black) {
+                    UpdateInstaller.openInstallPermissionSettings(ctx)
+                }
+            } else MainButton(stringResource(R.string.update_btn_install), null, NX.green, Color.Black, onInstall)
+            QuietButton(stringResource(R.string.cancel), onDismiss)
+        },
     ) {
-        Box(
-            modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth()
-                .nxDialogSurface(shape)
-                .padding(22.dp)
-        ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(NX.green.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                            tint = NX.green,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.update_ready_title),
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NX.text
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "v${release.versionName}",
-                            fontSize = 13.sp,
-                            color = NX.muted
-                        )
-                    }
-                }
+        Text(stringResource(R.string.update_ready_desc), fontSize = 14.sp, color = NX.muted2, lineHeight = 20.sp)
+    }
+}
 
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = stringResource(R.string.update_ready_desc),
-                    fontSize = 14.sp,
-                    color = NX.muted2,
-                    lineHeight = 20.sp
-                )
-
-                if (!hasInstallPermission) {
-                    Spacer(Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(NX.yellow.copy(alpha = 0.12f))
-                            .border(1.dp, NX.yellow.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                            .padding(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Security,
-                                contentDescription = null,
-                                tint = NX.yellow,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.update_permission_required),
-                                fontSize = 12.sp,
-                                color = NX.text,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(22.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.textButtonColors(contentColor = NX.muted2)
-                    ) {
-                        Text(stringResource(R.string.cancel))
-                    }
-
-                    Spacer(Modifier.width(8.dp))
-
-                    if (!hasInstallPermission) {
-                        Button(
-                            onClick = {
-                                UpdateInstaller.openInstallPermissionSettings(ctx)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NX.yellow,
-                                contentColor = Color.Black
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.update_btn_grant_permission),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = onInstall,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NX.green,
-                                contentColor = Color.Black
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Text(
-                                stringResource(R.string.update_btn_install),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
+/** Download bar; a light runs along it while the size is not known. */
+@Composable
+private fun NexusBar(progress: Float) {
+    val c = NX.md3
+    val run = androidx.compose.animation.core.rememberInfiniteTransition(label = "nxBar").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1300)), label = "nxBarRun")
+    val part by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), label = "nxBarPart")
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)) {
+        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+        drawRoundRect(c.surfaceContainerHighest, cornerRadius = r)
+        if (progress >= 0f) drawRoundRect(c.primary, size = androidx.compose.ui.geometry.Size((size.width * part).coerceAtLeast(size.height), size.height), cornerRadius = r)
+        else { val w = size.width * .35f; drawRoundRect(c.primary, androidx.compose.ui.geometry.Offset((size.width + w) * run.value - w, 0f), androidx.compose.ui.geometry.Size(w, size.height), r) }
     }
 }
 
@@ -637,57 +372,25 @@ private fun EmergencyUpdateDialog(release: AppReleaseInfo, onConnect: () -> Unit
     }
     LaunchedEffect(connected) { if (connected && !opened) openChannel() }
 
-    val shape = RoundedCornerShape(28.dp)
-    Dialog(
-        onDismissRequest = { if (connected) onLater() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = connected, dismissOnClickOutside = connected),
+    DialogFrame(
+        onDismiss = { if (connected) onLater() }, dismissable = connected,
+        icon = nxIcon(Icons.Filled.SystemUpdate, NexusIcons.Download), tint = NX.red,
+        title = stringResource(R.string.update_emergency_title),
+        subtitle = { Text("v${BuildConfig.VERSION_NAME} → v${release.versionName}", fontSize = 13.sp, color = NX.muted) },
+        actions = {
+            MainButton(
+                stringResource(
+                    when {
+                        connected -> R.string.update_emergency_open
+                        connecting -> R.string.update_emergency_connecting
+                        else -> R.string.update_emergency_connect
+                    }
+                ),
+                null, NX.accent, NX.onAccent, !connecting,
+            ) { if (connected) openChannel() else onConnect() }
+            if (connected) QuietButton(stringResource(R.string.update_emergency_later), onLater)
+        },
     ) {
-        Box(Modifier.padding(24.dp).fillMaxWidth().nxDialogSurface(shape).padding(22.dp)) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(NX.red.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.SystemUpdate, null, tint = NX.red, modifier = Modifier.size(26.dp))
-                    }
-                    Column {
-                        Text(stringResource(R.string.update_emergency_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = NX.text)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "v${BuildConfig.VERSION_NAME} → v${release.versionName}",
-                            fontSize = 13.sp, color = NX.muted,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(stringResource(R.string.update_emergency_text), fontSize = 14.sp, color = NX.text, lineHeight = 20.sp)
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = { if (connected) openChannel() else if (!connecting) onConnect() },
-                    enabled = !connecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NX.accent, contentColor = Color.White),
-                ) {
-                    Text(
-                        stringResource(
-                            when {
-                                connected -> R.string.update_emergency_open
-                                connecting -> R.string.update_emergency_connecting
-                                else -> R.string.update_emergency_connect
-                            }
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (connected) {
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.update_emergency_later), color = NX.muted)
-                    }
-                }
-            }
-        }
+        Text(stringResource(R.string.update_emergency_text), fontSize = 14.sp, color = NX.text, lineHeight = 20.sp)
     }
 }

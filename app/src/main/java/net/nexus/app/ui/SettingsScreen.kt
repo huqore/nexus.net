@@ -1,5 +1,12 @@
 package net.nexus.app.ui
 
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material.icons.filled.Grass
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.FileDownload
 
@@ -54,6 +61,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.selection.selectable
@@ -131,9 +139,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -149,6 +159,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.os.LocaleListCompat
@@ -181,6 +192,9 @@ enum class SettingsSubscreen {
     CATS,
     CREDITS
 }
+
+/** Russian apps found last time, shown until the phone is asked again. */
+private var ruFoundLast = 0
 
 @Composable
 fun SettingsScreen(
@@ -219,35 +233,7 @@ fun SettingsScreen(
                 (initialState == SettingsSubscreen.CATS && targetState == SettingsSubscreen.MEMES) ||
                 (initialState == SettingsSubscreen.APP_PICKER && targetState == SettingsSubscreen.CONNECTION)
 
-            if (isBack) {
-                (slideInHorizontally(
-                    animationSpec = tween(300, easing = FastOutSlowInEasing),
-                    initialOffsetX = { width -> -(width * 0.25f).toInt() }
-                ) + fadeIn(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing)
-                )).togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = tween(300, easing = FastOutSlowInEasing),
-                        targetOffsetX = { width -> width }
-                    ) + fadeOut(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                    )
-                ).using(SizeTransform(clip = false))
-            } else {
-                (slideInHorizontally(
-                    animationSpec = tween(300, easing = FastOutSlowInEasing),
-                    initialOffsetX = { width -> width }
-                ) + fadeIn(
-                    animationSpec = tween(260, easing = FastOutSlowInEasing)
-                )).togetherWith(
-                    slideOutHorizontally(
-                        animationSpec = tween(300, easing = FastOutSlowInEasing),
-                        targetOffsetX = { width -> -(width * 0.25f).toInt() }
-                    ) + fadeOut(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                    )
-                ).using(SizeTransform(clip = false))
-            }
+            pageMotion(isBack)
         },
         label = "settingsSubscreens",
         modifier = Modifier.fillMaxSize()
@@ -300,7 +286,7 @@ fun SettingsScreen(
                 CatShopScreen(vm) { subscreen = SettingsSubscreen.MEMES }
             }
             SettingsSubscreen.CREDITS -> {
-                CreditsScreen(onBack = { subscreen = SettingsSubscreen.MAIN })
+                CreditsScreen(s.hapticIntensity, onBack = { subscreen = SettingsSubscreen.MAIN })
             }
         }
     }
@@ -338,10 +324,11 @@ private fun MainSettingsList(
 
     // Pinned title (like Servers): the cards slide under it and fade softly
     val fadeOn by remember { androidx.compose.runtime.derivedStateOf { listState.canScrollBackward } }
-    val fade by androidx.compose.animation.core.animateFloatAsState(if (fadeOn) 1f else 0f, tween(220), label = "settingsFade")
+    val fade = androidx.compose.animation.core.animateFloatAsState(if (fadeOn) 1f else 0f, tween(220), label = "settingsFade")
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-    Text(
-        slopify(stringResource(R.string.settings_title), "⚙️"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+    if (NX.nexus) NexusTitle(stringResource(R.string.settings_title), Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp))
+    else Text(
+        slopify(stringResource(R.string.settings_title), "⚙️"), fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = NX.titleFont,
         style = slopHeadline(),
         // Liquid Glass: an iOS large title, leading-aligned
         textAlign = if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center,
@@ -375,25 +362,25 @@ private fun MainSettingsList(
             Section(null, segmented = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(nxListGap(8.dp))) {
                     LinkRow(
-                        icon = Icons.Filled.Dns,
+                        icon = nxIcon(Icons.Filled.Dns, NexusIcons.Plug),
                         title = stringResource(R.string.settings_section_conn),
                         subtitle = connSubtitle,
                         onClick = onOpenConnection
                     )
                     LinkRow(
-                        icon = Icons.Filled.Palette,
+                        icon = nxIcon(Icons.Filled.Palette, NexusIcons.Palette),
                         title = stringResource(R.string.settings_section_appearance),
                         subtitle = "${stringResource(settings.designStyle.titleRes)} • ${settings.appTheme.title}",
                         onClick = onOpenAppearance
                     )
                     LinkRow(
-                        icon = Icons.Filled.Casino,
+                        icon = nxIcon(Icons.Filled.Casino, NexusIcons.PartyPopper),
                         title = stringResource(R.string.memes_title),
                         subtitle = stringResource(R.string.memes_subtitle),
                         onClick = onOpenMemes
                     )
                     LinkRow(
-                        icon = Icons.Filled.Favorite,
+                        icon = nxIcon(Icons.Filled.Favorite, NexusIcons.Heart),
                         title = AppLang.t("Благодарности", "Credits"),
                         subtitle = AppLang.t("Кто делал NEXUS.net", "Who made NEXUS.net"),
                         onClick = onOpenCredits
@@ -407,25 +394,25 @@ private fun MainSettingsList(
             Section(stringResource(R.string.links_title), segmented = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(nxListGap(8.dp))) {
                     LinkRow(
-                        icon = Icons.AutoMirrored.Filled.Send,
+                        icon = nxIcon(Icons.AutoMirrored.Filled.Send, NexusIcons.Send),
                         title = stringResource(R.string.link_bot),
                         subtitle = "t.me/NEXUSnet_robot",
                         onClick = { openUrl("https://t.me/NEXUSnet_robot") }
                     )
                     LinkRow(
-                        icon = Icons.Filled.Language,
+                        icon = nxIcon(Icons.Filled.Language, NexusIcons.Globe),
                         title = stringResource(R.string.link_site),
                         subtitle = net.nexus.app.data.ApiHosts.primary(),
                         onClick = { openUrl(net.nexus.app.data.ApiHosts.siteUrl()) }
                     )
                     LinkRow(
-                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
+                        icon = nxIcon(Icons.AutoMirrored.Outlined.HelpOutline, NexusIcons.LifeBuoy),
                         title = stringResource(R.string.link_support),
                         subtitle = "@NEXUS_net_support",
                         onClick = { openUrl("https://t.me/NEXUS_net_support") }
                     )
                     LinkRow(
-                        icon = Icons.Filled.Campaign,
+                        icon = nxIcon(Icons.Filled.Campaign, NexusIcons.Megaphone),
                         title = stringResource(R.string.link_channel),
                         subtitle = "@NEXUSnet_news",
                         onClick = { openUrl("https://t.me/NEXUSnet_news") }
@@ -458,7 +445,12 @@ private fun MainSettingsList(
                             }
                         }
                         val available = updateState is UpdateState.Available
-                        Button(
+                        if (NX.nexus && !available) NexusPill(
+                            stringResource(R.string.update_check_short), NexusIcons.RefreshCw,
+                            enabled = updateState !is UpdateState.Downloading, busy = updateState is UpdateState.Checking,
+                        ) { vm.checkForUpdates(manual = true) }
+                        else if (NX.nexus) NexusButton("v${(updateState as? UpdateState.Available)?.release?.versionName.orEmpty()}", NexusIcons.Download) { vm.showUpdateDialog() }
+                        else Button(
                             onClick = { if (available) vm.showUpdateDialog() else vm.checkForUpdates(manual = true) },
                             enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading,
                             shape = nxButtonShape(14.dp),
@@ -498,7 +490,7 @@ private fun MainSettingsList(
                     var bugOpen by remember { mutableStateOf(false) }
                     val bugUser by vm.telegramUser.collectAsStateWithLifecycle()
                     LinkRow(
-                        icon = Icons.Filled.BugReport,
+                        icon = nxIcon(Icons.Filled.BugReport, NexusIcons.Bug),
                         title = stringResource(R.string.bug_report_row),
                         subtitle = stringResource(R.string.bug_report_row_sub),
                         onClick = { bugOpen = true }
@@ -540,6 +532,11 @@ private fun MainSettingsList(
                     Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.settings_transfer_hint), color = NX.muted, fontSize = 13.sp, lineHeight = 17.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (NX.nexus) {
+                                NexusPill(stringResource(R.string.settings_export), NexusIcons.Upload, Modifier.weight(1f)) { exportLauncher.launch("nexus-settings.json") }
+                                NexusPill(stringResource(R.string.settings_import), NexusIcons.Download, Modifier.weight(1f)) { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                                return@Row
+                            }
                             Button(
                                 onClick = { exportLauncher.launch("nexus-settings.json") },
                                 modifier = Modifier.weight(1f),
@@ -1026,14 +1023,7 @@ private fun AccountSection(vm: MainViewModel, detailed: Boolean, onOpen: () -> U
 private fun AccountSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     val tgUser by vm.telegramUser.collectAsStateWithLifecycle()
-    val accountList = androidx.compose.foundation.lazy.rememberLazyListState()
-    LazyColumn(
-        state = accountList,
-        modifier = Modifier.fillMaxSize().statusBarsPadding().topFade(rememberTopFade(accountList)),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item { SubscreenHeader(title = stringResource(R.string.settings_section_user), onBack = onBack) }
+    PinnedSubscreen(stringResource(R.string.settings_section_user), onBack, bottom = 130.dp) {
         item { AccountSection(vm, detailed = true, onOpen = {}, onLogout = { showLogoutConfirm = true }) }
     }
     if (showLogoutConfirm && tgUser != null) {
@@ -1168,19 +1158,7 @@ private fun ConnectionSettingsScreen(
     onPickApps: () -> Unit,
     onBack: () -> Unit
 ) {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .topFade(rememberTopFade(listState)), // cards dissolve under the status bar, no hard cut
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            SubscreenHeader(title = stringResource(R.string.settings_section_conn), onBack = onBack)
-        }
-
+    PinnedSubscreen(stringResource(R.string.settings_section_conn), onBack, listState) {
         // Раздельное туннелирование
         item {
             Section(stringResource(R.string.settings_split), segmented = true) {
@@ -1198,7 +1176,7 @@ private fun ConnectionSettingsScreen(
                     }
                     if (settings.splitMode != SplitMode.OFF) {
                         LinkRow(
-                            icon = Icons.Filled.Apps,
+                            icon = nxIcon(Icons.Filled.Apps, NexusIcons.Smartphone),
                             title = stringResource(R.string.split_pick_apps),
                             subtitle = stringResource(R.string.split_selected_count, settings.splitApps.size),
                             onClick = onPickApps,
@@ -1218,7 +1196,11 @@ private fun ConnectionSettingsScreen(
         // Параметры соединения
         item {
             val ruCtx = LocalContext.current
-            val ruFound = remember { net.nexus.app.data.RussianApps.installed(ruCtx.packageManager, ruCtx.packageName).size }
+            // asking the system about every app takes a while: not in the middle of the page's animation
+            val ruFound by androidx.compose.runtime.produceState(ruFoundLast, Unit) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { net.nexus.app.data.RussianApps.installed(ruCtx.packageManager, ruCtx.packageName).size }
+                ruFoundLast = value
+            }
             Section(stringResource(R.string.settings_conn_params), segmented = true) {
                 Column(verticalArrangement = Arrangement.spacedBy(nxListGap(8.dp))) {
                     SwitchRow(
@@ -1226,6 +1208,11 @@ private fun ConnectionSettingsScreen(
                         stringResource(R.string.settings_auto_connect_boot_desc),
                         settings.autoConnectOnBoot,
                     ) { vm.setAutoConnectOnBoot(it) }
+                    SwitchRow(
+                        stringResource(R.string.settings_auto_net),
+                        stringResource(R.string.settings_auto_net_desc),
+                        settings.autoNetworkSwitch,
+                    ) { vm.setAutoNetworkSwitch(it) }
                     SwitchRow("Kill Switch", stringResource(R.string.kill_switch_desc_short), settings.killSwitch) { vm.setKillSwitch(it) }
                     // Russian apps direct: banks, Gosuslugi, Yandex, VK, marketplaces... go around the VPN
                     SwitchRow(
@@ -1273,22 +1260,10 @@ private fun AppearanceSettingsScreen(
         )
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .topFade(rememberTopFade(listState)), // cards dissolve under the status bar, no hard cut
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            SubscreenHeader(title = stringResource(R.string.settings_section_appearance), onBack = onBack)
-        }
-
+    PinnedSubscreen(stringResource(R.string.settings_section_appearance), onBack, listState) {
         // 0: Песочница внешнего вида: живое превью главного экрана, части нажимаются
         item {
-            Section(stringResource(R.string.appearance_style_title)) {
+            Section(stringResource(R.string.appearance_style_title), bare = true) {
                 AppearanceSandbox(settings, vm, openIndex = sandboxOpen)
             }
         }
@@ -1312,8 +1287,23 @@ private fun AppearanceSettingsScreen(
                         restyles = true,
                         onTap = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE) },
                     ) { ThemeTransition.change { vm.setLightMode(it) } }
+                    if (NX.nexus) {
+                        NexusThemeGrid(
+                            remember { AppTheme.entries.filter { it != AppTheme.SECRET_RGB && it != AppTheme.AMOLED_BLACK && it != AppTheme.CUSTOM } },
+                            settings.appTheme, { if (it == AppTheme.HOME_SCREEN) rememberDynamicPalette(ctx) else it.palette() },
+                        ) { theme ->
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            ThemeTransition.change { vm.setAppTheme(theme) }
+                        }
+                        NexusLinkRow(NexusIcons.Palette, stringResource(R.string.custom_theme_title), null, settings.appTheme == AppTheme.CUSTOM) {
+                            HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
+                            showCustomEditor = true
+                        }
+                        return@Column
+                    }
                     val themes = remember { AppTheme.entries.filter { it != AppTheme.SECRET_RGB && it != AppTheme.AMOLED_BLACK && it != AppTheme.CUSTOM } }
-                    val rows = remember(themes) { themes.chunked(3) }
+                    val cols = if (LocalWideLayout.current) 8 else 4
+                    val rows = remember(themes, cols) { themes.chunked(cols) }
                     Column(
                         Modifier.fillMaxWidth().themeGridContainer(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1336,7 +1326,7 @@ private fun AppearanceSettingsScreen(
                                         }
                                     )
                                 }
-                                repeat(3 - rowThemes.size) {
+                                repeat(cols - rowThemes.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }
@@ -1383,18 +1373,20 @@ private fun AppearanceSettingsScreen(
 
         // 4: Иконка приложения: компактная сетка по 3 в ряд
         item {
-            Section(stringResource(R.string.appearance_icon_title)) {
+            Section(stringResource(R.string.appearance_icon_title), bare = true) {
                 val pick: (AppIcon) -> Unit = { icon ->
                     HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK)
                     vm.setAppIcon(icon)
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // by colour, dark to light: black backgrounds, tinted ones, light ones
-                    listOf(
-                        AppIcon.DEFAULT, AppIcon.NEXUS_DARK, AppIcon.DARK_SAYKO,
-                        AppIcon.VIOLET_NEXUS, AppIcon.MD3, AppIcon.GREY_NEXUS,
-                        AppIcon.NEXUS_WHITE, AppIcon.WHITE_SAYKO, AppIcon.MARGY_N,
-                    ).chunked(3).forEach { row ->
+                // by colour, dark to light: black backgrounds, tinted ones, light ones
+                val icons = listOf(
+                    AppIcon.DEFAULT, AppIcon.NEXUS_DARK, AppIcon.DARK_SAYKO,
+                    AppIcon.VIOLET_NEXUS, AppIcon.MD3, AppIcon.GREY_NEXUS,
+                    AppIcon.NEXUS_WHITE, AppIcon.WHITE_SAYKO, AppIcon.MARGY_N,
+                )
+                if (NX.nexus) NexusIconGrid(icons, settings.appIcon, pick)
+                else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    icons.chunked(3).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                             row.forEach { icon ->
                                 IconTile(icon, selected = settings.appIcon == icon, modifier = Modifier.fillMaxWidth(if (row.size == 1) 0.32f else 1f).then(if (row.size == 1) Modifier else Modifier.weight(1f))) { pick(icon) }
@@ -1450,8 +1442,29 @@ private fun IconTile(icon: AppIcon, selected: Boolean, modifier: Modifier, onCli
     }
 }
 
+/** A subscreen whose header stays at the top while the list scrolls and dissolves under it. */
+@Composable
+internal fun PinnedSubscreen(
+    title: String, onBack: () -> Unit,
+    state: LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    bottom: androidx.compose.ui.unit.Dp = 120.dp, spacing: androidx.compose.ui.unit.Dp = 16.dp,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) { SubscreenHeader(title, onBack) }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize().topFade(rememberTopFade(state)),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = bottom),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+    }
+}
+
 @Composable
 internal fun SubscreenHeader(title: String, onBack: () -> Unit) {
+    if (NX.nexus) { NexusHeader(title, onBack); return }
     if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
         // iOS 26: a round back button, then the large bold title
         Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -1498,6 +1511,7 @@ internal fun SubscreenHeader(title: String, onBack: () -> Unit) {
             text = slopify(title, "✨"),
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
+            fontFamily = NX.titleFont,
             color = slopInk(NX.text),
             style = slopHeadline(),
             maxLines = 1,
@@ -1514,8 +1528,25 @@ internal fun Section(
     title: String?,
     headerAction: (@Composable () -> Unit)? = null,
     segmented: Boolean = false,
+    /** NEXUS only: no plate around, the content draws its own. */
+    bare: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    if (NX.nexus) {
+        Column(Modifier.fillMaxWidth()) {
+            if (title != null) Row(
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 4.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NX.md3.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                headerAction?.invoke()
+            }
+            if (segmented) NexusGroup { content() }
+            else if (bare) content()
+            else Column(Modifier.fillMaxWidth().nexusCard().padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        }
+        return
+    }
     val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
     if (m3) {
         // Material 3 Expressive section: group header above the container.
@@ -1540,13 +1571,13 @@ internal fun Section(
             }
             if (segmented) {
                 // Segmented list (M3 Expressive): 2dp-spaced segments, 4dp inner / 20dp outer corners.
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))) {
+                Column(Modifier.fillMaxWidth().tapShield().clip(RoundedCornerShape(20.dp))) {
                     CompositionLocalProvider(LocalSegmentedList provides true) { content() }
                 }
             } else {
                 Column(
                     Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth().tapShield()
                         .clip(RoundedCornerShape(24.dp))
                         .background(NX.md3.surfaceContainer)
                         .border(1.dp, NX.md3.outlineVariant, RoundedCornerShape(24.dp))
@@ -1623,6 +1654,7 @@ internal fun Section(
 
 @Composable
 private fun RadioRow(selected: Boolean, label: String, onClick: () -> Unit) {
+    if (NX.nexus) { NexusRadioRow(selected, label, onClick); return }
     if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
         // iOS selection list: plain row, accent checkmark on the right
         val src = remember { MutableInteractionSource() }
@@ -1682,7 +1714,7 @@ private fun RadioRow(selected: Boolean, label: String, onClick: () -> Unit) {
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = if (NX.style == net.nexus.app.data.DesignStyle.MATERIAL3) androidx.compose.material3.ripple() else null,
+                indication = nxIndication(),
                 onClick = onClick,
             )
             .heightIn(min = if (segmentedM3) 56.dp else 0.dp)
@@ -1722,7 +1754,7 @@ private fun RadioRow(selected: Boolean, label: String, onClick: () -> Unit) {
 @Composable
 internal fun Modifier.nxSegment(): Modifier = when {
     NX.style == net.nexus.app.data.DesignStyle.MATERIAL3 && LocalSegmentedList.current ->
-        this.m3Segment().padding(horizontal = 16.dp, vertical = 14.dp)
+        this.m3Segment().padding(horizontal = if (NX.nexus) 18.dp else 16.dp, vertical = 14.dp)
     NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS -> this
         .iosSeparator()
         .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -1754,6 +1786,10 @@ internal fun SwitchRow(
         onTap()
         if (restyles) ThemeTransition.anchorNextAt(switchAt[0])
         onChange(v)
+    }
+    if (NX.nexus) {
+        NexusSwitchRow(title, subtitle, checked, src, if (restyles) Modifier.onGloballyPositioned { switchAt[0] = it } else Modifier, toggle)
+        return
     }
     if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
         // iOS settings row: title + grey footnote, the iOS switch on the right
@@ -1790,7 +1826,7 @@ internal fun SwitchRow(
             .toggleable(
                 value = checked,
                 interactionSource = src,
-                indication = if (m3) androidx.compose.material3.ripple() else null,
+                indication = nxIndication(),
                 role = androidx.compose.ui.semantics.Role.Switch,
                 onValueChange = toggle,
             )
@@ -1830,6 +1866,7 @@ internal fun LinkRow(
     subtitle: String,
     onClick: () -> Unit,
 ) {
+    if (NX.nexus) { NexusLinkRow(icon, title, subtitle, onClick = onClick); return }
     if (NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
         // iOS settings row: icon tile, title, grey detail, chevron; the cell greys while held
         val src = remember { MutableInteractionSource() }
@@ -1890,7 +1927,7 @@ internal fun LinkRow(
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = if (NX.style == net.nexus.app.data.DesignStyle.MATERIAL3) androidx.compose.material3.ripple() else null,
+                indication = nxIndication(),
                 onClick = onClick,
             )
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1972,6 +2009,30 @@ private fun AppPicker(selected: Set<String>, onToggle: (String) -> Unit, onBack:
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { loadApps(ctx, selected) } }
 
+    if (NX.nexus) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
+            Box(Modifier.padding(top = 12.dp)) { NexusHeader(stringResource(R.string.settings_split), onBack) }
+            Spacer(Modifier.height(4.dp))
+            NexusSearch(query, stringResource(R.string.split_search)) { query = it }
+            val all = apps
+            if (all == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NxSpinner(40.dp, NX.md3.primary, 4.dp) }
+            else {
+                val shown = remember(all, query) { all.filter { query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true) } }
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(
+                    Modifier.fillMaxSize().topFade(rememberTopFade(listState)), listState,
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp),
+                ) {
+                    items(shown.size, key = { shown[it].pkg }) { i ->
+                        val app = shown[i]
+                        NexusAppRow(app.icon, app.label, app.pkg, app.pkg in selected, i == 0, i == shown.lastIndex) { onToggle(app.pkg) }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val backInteraction = remember { MutableInteractionSource() }
     val backPressed by backInteraction.collectIsPressedAsState()
     val backScale by animateFloatAsState(
@@ -2038,99 +2099,14 @@ private fun AppPicker(selected: Set<String>, onToggle: (String) -> Unit, onBack:
 private fun getThemeLiveIcon(theme: AppTheme): Pair<ImageVector, Color>? = when (theme) {
     AppTheme.SAKURA -> Icons.Filled.Spa to Color(0xFFFF85A1)
     AppTheme.WINTER -> Icons.Filled.AcUnit to Color(0xFF38BDF8)
-    AppTheme.RGB -> Icons.Filled.Animation to Color(0xFFA855F7)
+    AppTheme.ASH -> Icons.Filled.LocalFireDepartment to Color(0xFFFF7A1A)
+    AppTheme.RAIN -> Icons.Filled.WaterDrop to Color(0xFF7D9BAA)
+    AppTheme.METEOR -> Icons.Filled.NightsStay to Color(0xFF6B78F5)
+    AppTheme.PRISM -> Icons.Filled.Diamond to Color(0xFFB9BDD6)
+    AppTheme.MAPLE -> Icons.Filled.Eco to Color(0xFFC08A5A)
+    AppTheme.MEADOW -> Icons.Filled.Grass to Color(0xFFA5BC62)
     AppTheme.HOME_SCREEN -> Icons.Filled.Wallpaper to Color(0xFFFBBF24)
     else -> null
-}
-
-@Composable
-private fun ThemeOptionRow(
-    theme: AppTheme,
-    palette: NexusColorPalette,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        if (isPressed) 0.98f else 1f,
-        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "themeRowPress"
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) NX.chip else Color.Transparent)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                selectedColor = NX.accent,
-                unselectedColor = NX.muted
-            )
-        )
-        Spacer(Modifier.width(10.dp))
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = theme.title,
-                fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                color = if (selected) NX.text else NX.muted2,
-                maxLines = 1,
-                softWrap = false
-            )
-            val liveIcon = getThemeLiveIcon(theme)
-            if (liveIcon != null) {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = liveIcon.first,
-                    contentDescription = "Live Theme",
-                    tint = liveIcon.second,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ColorCircle(palette.bg, borderColor = palette.cardBorder)
-            ColorCircle(palette.card, borderColor = palette.cardBorder)
-            ColorCircle(palette.accent)
-            ColorCircle(palette.accentLight)
-        }
-    }
-}
-
-@Composable
-private fun ColorCircle(color: Color, borderColor: Color? = null, size: androidx.compose.ui.unit.Dp = 16.dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(50))
-            .background(color)
-            .then(
-                if (borderColor != null) Modifier.border(1.dp, borderColor, RoundedCornerShape(50))
-                else Modifier
-            )
-    )
 }
 
 /** Custom-theme entry: M3 a spinning, morphing cookie; glass an iOS grey capsule; Fluent a plain button. */
@@ -2233,6 +2209,7 @@ private fun Modifier.themeGridContainer(): Modifier = when (NX.style) {
     else -> this.padding(top = 4.dp)
 }
 
+/** Theme sample, as compact as in the NEXUS style: the power button in this style's shape on the theme's background. */
 @Composable
 private fun ThemeCube(
     modifier: Modifier = Modifier,
@@ -2241,6 +2218,9 @@ private fun ThemeCube(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    // the colours this theme will really have: light or black when that mode is on
+    val light = NX.isLightTheme; val black = NX.bg == Color.Black
+    @Suppress("NAME_SHADOWING") val palette = remember(palette, light, black) { if (light) lightVariant(palette) else if (black) amoledVariant(palette) else palette }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -2248,159 +2228,59 @@ private fun ThemeCube(
         spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
         label = "themeCubePress"
     )
-    val style = NX.style
-    val glassCube = style == net.nexus.app.data.DesignStyle.LIQUID_GLASS
-    val m3 = style == net.nexus.app.data.DesignStyle.MATERIAL3
-    // The tile IS a tiny home screen in the theme's colours: title, the power button in this style's
-    // shape, and the server card, which here carries the theme's name. No caption under it, so a
-    // row is one square high.
-    val m3Corner by androidx.compose.animation.core.animateDpAsState(
-        if (m3 && isPressed) 30.dp else 18.dp, spring(dampingRatio = 0.55f, stiffness = 800f), label = "cubeCorner",
+    val glassCube = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS
+    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
+    val round by androidx.compose.animation.core.animateDpAsState(
+        if (m3) (if (isPressed) 24.dp else 16.dp) else if (glassCube) 18.dp else 8.dp, spring(dampingRatio = 0.55f, stiffness = 800f), label = "cubeCorner",
     )
-    val shape = RoundedCornerShape(if (glassCube) 24.dp else if (m3) m3Corner else 12.dp)
     val ring by androidx.compose.animation.animateColorAsState(if (selected) NX.accent else Color.Transparent, label = "cubeRing")
     val cookie = remember { ButtonShapes.radii("cookie12") }
     val btnPath = remember { androidx.compose.ui.graphics.Path() }
+    // petals, snow, glass: what falls in the theme stands on its button
+    val sign = androidx.compose.ui.graphics.vector.rememberVectorPainter(getThemeLiveIcon(theme)?.first ?: Icons.Filled.PowerSettingsNew)
 
-    Box(
-        modifier = modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-            .border(2.dp, ring, shape)
-            .padding(3.dp)
-            .aspectRatio(0.92f)
-            .clip(shape)
-            .background(palette.bg)
-            // glass: a hairline, like an iOS thumbnail
-            .border(if (glassCube) 0.8.dp else 1.dp, if (glassCube) palette.text.copy(alpha = 0.14f) else palette.cardBorder.copy(alpha = 0.7f), shape)
-            .clickable(interactionSource = interactionSource, indication = nxIndication(), onClick = onClick),
+    Column(
+        modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .selectable(selected, interactionSource, null, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            val cr = { r: Float -> androidx.compose.ui.geometry.CornerRadius(r) }
-            // title "NEXUS.net"
-            drawRoundRect(palette.text.copy(alpha = 0.85f), androidx.compose.ui.geometry.Offset(w * 0.31f, h * 0.10f),
-                androidx.compose.ui.geometry.Size(w * 0.25f, h * 0.04f), cr(h * 0.02f))
-            drawRoundRect(palette.accentLight, androidx.compose.ui.geometry.Offset(w * 0.58f, h * 0.10f),
-                androidx.compose.ui.geometry.Size(w * 0.11f, h * 0.04f), cr(h * 0.02f))
-            // power button with its glow
-            val c = androidx.compose.ui.geometry.Offset(w / 2f, h * 0.43f)
-            val r = w * 0.16f
-            drawCircle(
-                Brush.radialGradient(listOf(palette.accent.copy(alpha = 0.36f), Color.Transparent), center = c, radius = r * 2.3f),
-                radius = r * 2.3f, center = c,
-            )
+        androidx.compose.foundation.Canvas(
+            Modifier.fillMaxWidth()
+                .border(2.dp, ring, RoundedCornerShape(round + 3.dp))
+                .padding(4.dp)
+                .aspectRatio(1.3f)
+                .clip(RoundedCornerShape(round))
+                .background(palette.bg)
+                .border(1.dp, if (glassCube) palette.text.copy(alpha = 0.14f) else palette.cardBorder.copy(alpha = 0.7f), RoundedCornerShape(round))
+                .indication(interactionSource, nxIndication()),
+        ) {
+            val c = center
+            val r = size.height * 0.3f
+            drawCircle(Brush.radialGradient(listOf(palette.accent.copy(alpha = 0.36f), Color.Transparent), center = c, radius = size.width * 0.6f), radius = size.width * 0.6f, center = c)
             when {
                 m3 -> { ButtonShapes.path(btnPath, cookie, c.x, c.y, r * 1.08f); drawPath(btnPath, palette.accent) }
                 glassCube -> {
                     drawCircle(palette.accent.copy(alpha = 0.55f), r, c)
-                    drawCircle(
-                        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.5f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(c.x - r * 0.35f, c.y - r * 0.4f), radius = r * 0.8f), r, c,
-                    )
-                    drawCircle(Color.White.copy(alpha = 0.7f), r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    drawCircle(Color.White.copy(alpha = if (light) 0.9f else 0.55f), r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 }
                 else -> drawCircle(palette.accent, r, c)
             }
-            val ink = if (palette.accent.luminance() > 0.6f) Color.Black.copy(alpha = 0.75f) else Color.White
-            drawArc(ink, -60f, 300f, false, androidx.compose.ui.geometry.Offset(c.x - r * 0.42f, c.y - r * 0.42f),
-                androidx.compose.ui.geometry.Size(r * 0.84f, r * 0.84f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            drawLine(ink, androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.55f), androidx.compose.ui.geometry.Offset(c.x, c.y - r * 0.1f),
-                1.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            val ink = if (palette.accent.luminance() > 0.45f) Color.Black.copy(alpha = 0.75f) else Color.White
+            val z = r * 1.15f
+            translate(c.x - z / 2, c.y - z / 2) { with(sign) { draw(androidx.compose.ui.geometry.Size(z, z), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink)) } }
         }
-        // the "server card", holding the theme's name
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 6.dp, end = 6.dp, bottom = 7.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(if (glassCube) 50 else 30))
-                .background(palette.card)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            val liveIcon = getThemeLiveIcon(theme)
-            if (liveIcon != null) {
-                Icon(liveIcon.first, contentDescription = null, tint = liveIcon.second, modifier = Modifier.size(11.dp))
-                Spacer(Modifier.width(3.dp))
-            }
-            Text(
-                text = theme.title,
-                fontSize = 10.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = palette.text,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun IconOptionRow(
-    icon: AppIcon,
-    drawableRes: Int,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        if (isPressed) 0.98f else 1f,
-        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "iconRowPress"
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) NX.chip else Color.Transparent)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                selectedColor = NX.accent,
-                unselectedColor = NX.muted
-            )
-        )
-        Spacer(Modifier.width(10.dp))
-        Image(
-            painter = painterResource(drawableRes),
-            contentDescription = null,
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-        )
-        Spacer(Modifier.width(12.dp))
+        // "Home Screen" is wider than its picture and may use the margins too
         Text(
-            text = icon.title,
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) NX.text else NX.muted2,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            softWrap = false
+            theme.title, Modifier.padding(top = 3.dp).wrapContentWidth(unbounded = true),
+            fontSize = if (theme.title.length <= 8) 12.sp else if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 350) 9.5.sp else 11.sp,
+            lineHeight = 15.sp, maxLines = 1, softWrap = false,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) NX.text else NX.muted2,
         )
     }
 }
 
-
 @Composable
-private fun LogoutConfirmationDialog(
+internal fun LogoutConfirmationDialog(
     username: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -2433,7 +2313,7 @@ private fun LogoutConfirmationDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        imageVector = nxIcon(Icons.AutoMirrored.Filled.Logout, NexusIcons.LogOut),
                         contentDescription = null,
                         tint = NX.red,
                         modifier = Modifier.size(28.dp)
@@ -2475,6 +2355,11 @@ private fun LogoutConfirmationDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (NX.nexus) {
+                        NexusButton(stringResource(R.string.logout_confirm_btn_confirm), null, Modifier.fillMaxWidth(), color = NX.red, ink = Color.White, onClick = onConfirm)
+                        NexusPill(stringResource(R.string.logout_confirm_btn_cancel), null, Modifier.fillMaxWidth(), onClick = onDismiss)
+                        return@Column
+                    }
                     Button(
                         onClick = onConfirm,
                         modifier = Modifier.fillMaxWidth(),
@@ -2516,80 +2401,85 @@ private fun LogoutConfirmationDialog(
     }
 }
 
+/** A design style in small: its background, its button and its bar, nothing else. */
 @Composable
 internal fun DesignStylePreview(style: net.nexus.app.data.DesignStyle, modifier: Modifier) {
     val p = NX.palette
-    val tones = NX.md3
-    val shape = RoundedCornerShape(14.dp)
-    Box(modifier.clip(shape)) {
-        when (style) {
-            net.nexus.app.data.DesignStyle.FLUENT -> {
-                Box(Modifier.fillMaxSize().background(p.bg))
-                Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(3) { i ->
-                        Box(
-                            Modifier.fillMaxWidth(if (i == 2) 0.7f else 1f).height(18.dp)
-                                .clip(RoundedCornerShape(7.dp)).background(p.card)
-                                .border(1.dp, p.cardBorder, RoundedCornerShape(7.dp))
-                        )
+    val here = NX.md3
+    val nexusOn = NX.nexus
+    val nx = remember(here, nexusOn) { if (nexusOn) here else here.nexus() }
+    val light = here.isLight
+    val sign = androidx.compose.ui.graphics.vector.rememberVectorPainter(NexusIcons.Power)
+    val cookie = remember { androidx.compose.ui.graphics.Path() }
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(if (style == net.nexus.app.data.DesignStyle.NEXUS) nx.surface else if (style == net.nexus.app.data.DesignStyle.MATERIAL3) here.surface else p.bg)) {
+        if (style == net.nexus.app.data.DesignStyle.NEXUS) NexusBackdropArt(false, strength = .8f)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            val c = androidx.compose.ui.geometry.Offset(w / 2, h * .41f); val r = w * .2f
+            val line = androidx.compose.ui.graphics.drawscope.Stroke(density)
+            val rim = if (light) Color.Black.copy(alpha = .1f) else Color.White.copy(alpha = .13f)
+            fun glow(col: Color, x: Float, y: Float, rad: Float) =
+                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(col, Color.Transparent), androidx.compose.ui.geometry.Offset(w * x, h * y), w * rad), w * rad, androidx.compose.ui.geometry.Offset(w * x, h * y))
+            fun wavy(at: androidx.compose.ui.geometry.Offset, rad: Float, n: Int, deep: Float, col: Color) {
+                cookie.rewind()
+                for (i in 0..120) {
+                    val a = i / 120f * 6.28318f; val q = rad * (1 - deep + deep * kotlin.math.cos(a * n))
+                    val x = at.x + q * kotlin.math.sin(a); val y = at.y - q * kotlin.math.cos(a)
+                    if (i == 0) cookie.moveTo(x, y) else cookie.lineTo(x, y)
+                }
+                cookie.close(); drawPath(cookie, col)
+            }
+            /** The bar: a plate with the lit tab and two quiet dots. */
+            fun bar(side: Float, height: Float, bottom: Float, round: Float, plate: Color, edge: Color, tab: Color, dot: Color) {
+                val x = w * side; val bw = w - 2 * x; val bh = h * height; val y = h * (1 - bottom) - bh
+                val cr = androidx.compose.ui.geometry.CornerRadius(bh * round)
+                drawRoundRect(plate, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, bh), cr)
+                drawRoundRect(edge, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, bh), cr, style = line)
+                val g = bh * .17f
+                drawRoundRect(tab, androidx.compose.ui.geometry.Offset(x + g, y + g), androidx.compose.ui.geometry.Size(bw * .4f, bh - 2 * g), androidx.compose.ui.geometry.CornerRadius((bh - 2 * g) * round))
+                for (i in 0..1) drawCircle(dot, bh * .13f, androidx.compose.ui.geometry.Offset(x + bw * (.6f + .22f * i), y + bh / 2))
+            }
+            var ink = Color.White
+            fun on(col: Color) = if (col.luminance() > .45f) Color.Black.copy(alpha = .78f) else Color.White
+            when (style) {
+                net.nexus.app.data.DesignStyle.NEXUS -> {
+                    for (i in 0..4) rotate(i * 18f - 30f, c) {
+                        val a = r * 1.5f; val b = r * (1.26f + .05f * i)
+                        drawOval(nx.primary.copy(alpha = .6f), androidx.compose.ui.geometry.Offset(c.x - a, c.y - b), androidx.compose.ui.geometry.Size(a * 2, b * 2), style = line)
                     }
+                    drawCircle(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(p.accent, Color.White, .25f), p.accent), c.y - r, c.y + r), r, c)
+                    ink = on(p.accent)
+                    bar(.1f, .15f, .07f, .5f, if (light) Color.White else nx.surfaceContainerHighest, rim, nx.primary, nx.onSurfaceVariant)
+                }
+                net.nexus.app.data.DesignStyle.MATERIAL3 -> {
+                    val blob = here.surfaceContainerHighest.copy(alpha = if (light) .9f else .75f)
+                    wavy(androidx.compose.ui.geometry.Offset(w * .08f, h * .14f), w * .27f, 6, .1f, blob)
+                    wavy(androidx.compose.ui.geometry.Offset(w * .96f, h * .62f), w * .25f, 4, .13f, blob)
+                    wavy(c, r * 1.22f, 12, .055f, here.primary); ink = here.onPrimary
+                    bar(.1f, .15f, .07f, .5f, here.surfaceContainerHigh, rim, here.primary, here.onSurfaceVariant)
+                }
+                net.nexus.app.data.DesignStyle.LIQUID_GLASS -> {
+                    glow(p.accent.copy(alpha = if (light) .45f else .7f), .12f, .16f, .85f); glow(p.accentLight.copy(alpha = if (light) .4f else .45f), .95f, .8f, .75f)
+                    val shine = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = .85f), Color.White.copy(alpha = .15f)), c.y - r * 1.2f, c.y + r * 1.2f)
+                    drawCircle(Color.White.copy(alpha = if (light) .5f else .17f), r * 1.2f, c); drawCircle(shine, r * 1.2f, c, style = line)
+                    ink = if (light) Color.Black.copy(alpha = .7f) else Color.White
+                    bar(.1f, .15f, .07f, .5f, Color.White.copy(alpha = if (light) .5f else .15f), Color.White.copy(alpha = .45f), Color.White.copy(alpha = if (light) .9f else .38f), ink.copy(alpha = .7f))
+                }
+                net.nexus.app.data.DesignStyle.FLUENT -> {
+                    // the light rays of its background
+                    for (i in 0..2) {
+                        cookie.rewind(); val x = w * (.25f + .3f * i)
+                        cookie.moveTo(w * .05f, 0f); cookie.lineTo(x + w * .16f, h); cookie.lineTo(x + w * .34f, h); cookie.close()
+                        drawPath(cookie, p.accent.copy(alpha = if (light) .13f else .2f))
+                    }
+                    drawCircle(p.accent, r * 1.1f, c); drawCircle(Color.White.copy(alpha = .3f), r * 1.1f, c, style = line); ink = on(p.accent)
+                    bar(0f, .19f, 0f, .16f, p.card, p.cardBorder, p.accent.copy(alpha = .55f), p.muted)
                 }
             }
-            net.nexus.app.data.DesignStyle.MATERIAL3 -> {
-                Box(Modifier.fillMaxSize().background(tones.surface))
-                Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(11.dp)).background(tones.surfaceContainerHigh))
-                    Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(6.dp)).background(tones.surfaceContainer))
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.width(30.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).background(tones.primary))
-                        Box(Modifier.width(30.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).background(tones.secondaryContainer))
-                    }
-                }
-            }
-            net.nexus.app.data.DesignStyle.LIQUID_GLASS -> {
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    drawRect(p.bg)
-                    drawCircle(
-                        androidx.compose.ui.graphics.Brush.radialGradient(listOf(p.accent.copy(alpha = 0.9f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.25f), radius = size.minDimension * 0.9f),
-                        radius = size.minDimension * 0.9f, center = androidx.compose.ui.geometry.Offset(size.width * 0.2f, size.height * 0.25f),
-                    )
-                    drawCircle(
-                        androidx.compose.ui.graphics.Brush.radialGradient(listOf(p.accentLight.copy(alpha = 0.8f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(size.width * 0.9f, size.height * 0.85f), radius = size.minDimension * 0.8f),
-                        radius = size.minDimension * 0.8f, center = androidx.compose.ui.geometry.Offset(size.width * 0.9f, size.height * 0.85f),
-                    )
-                }
-                Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(2) {
-                        Box(
-                            Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.16f))
-                                .border(
-                                    1.dp,
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.1f))),
-                                    RoundedCornerShape(12.dp),
-                                )
-                        )
-                    }
-                    Box(Modifier.width(44.dp).height(16.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.28f)))
-                }
-            }
+            val s = r * 1.02f
+            translate(c.x - s / 2, c.y - s / 2) { with(sign) { draw(androidx.compose.ui.geometry.Size(s, s), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink)) } }
         }
     }
 }
 
 
-/** Title + subtitle + switch row used for the AMOLED / light-theme toggles. */
-@Composable
-private fun ThemeModeToggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text, maxLines = 1, softWrap = false)
-            Text(text = subtitle, fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
-        }
-        Switch(checked = checked, onCheckedChange = onChange, colors = nxSwitchColors(NX.iconBtn))
-    }
-}

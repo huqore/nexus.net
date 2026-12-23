@@ -152,7 +152,7 @@ fun ServerHoldMenu(target: HoldTarget?, onPick: (Server) -> Unit, onPing: (Serve
         Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onDismiss))
         val d = LocalDensity.current
         val (w, h) = when (style) {
-            DesignStyle.MATERIAL3 -> 272.dp to 64.dp
+            DesignStyle.MATERIAL3, DesignStyle.NEXUS -> if (NX.nexus) 264.dp to 60.dp else 272.dp to 64.dp
             DesignStyle.FLUENT -> 236.dp to 96.dp
             DesignStyle.LIQUID_GLASS -> 240.dp to 104.dp
         }
@@ -167,7 +167,8 @@ fun ServerHoldMenu(target: HoldTarget?, onPick: (Server) -> Unit, onPing: (Serve
         val ping = { onPing(cur.server); onDismiss() }
         when (style) {
             DesignStyle.LIQUID_GLASS -> GlassDropMenu(k, fx, fy, x, y, w, h, pick, ping)
-            DesignStyle.MATERIAL3 -> M3HoldMenu(k, fx, fy, x, y, w, h, below, pick, ping)
+            DesignStyle.MATERIAL3, DesignStyle.NEXUS ->
+                if (NX.nexus) NexusHoldMenu(k, fx, x, y, w, h, below, pick, ping) else M3HoldMenu(k, fx, fy, x, y, w, h, below, pick, ping)
             DesignStyle.FLUENT -> FluentHoldMenu(k, x, y, w, h, below, pick, ping)
         }
     }
@@ -215,6 +216,55 @@ private fun GlassMenuItem(label: String, icon: ImageVector, onClick: () -> Unit)
     ) {
         Text(label, fontSize = 16.sp, color = Ios.label, modifier = Modifier.weight(1f), maxLines = 1)
         Icon(icon, null, tint = Ios.label, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** NEXUS: one dark capsule like the dock, two actions in it; the touched one gets the violet pill. */
+@Composable
+internal fun NexusHoldMenu(k: Float, fx: Dp, x: Dp, y: Dp, w: Dp, h: Dp, below: Boolean, pick: () -> Unit, ping: () -> Unit) {
+    val kk = k.coerceAtLeast(0f)
+    val shape = RoundedCornerShape(h / 2)
+    val px = ((fx - x) / w).coerceIn(0f, 1f)
+    var chosen by remember { mutableStateOf(-1) }
+    val scope = rememberCoroutineScope()
+    fun choose(i: Int, action: () -> Unit) {
+        if (chosen != -1) return
+        chosen = i
+        scope.launch { kotlinx.coroutines.delay(200); action() }
+    }
+    Row(
+        Modifier
+            .offset { IntOffset(x.roundToPx(), y.roundToPx()) }
+            .size(w, h)
+            .graphicsLayer {
+                scaleX = .3f + .7f * kk; scaleY = .3f + .7f * kk
+                alpha = kk.coerceAtMost(1f)
+                transformOrigin = TransformOrigin(px, if (below) 0f else 1f)
+            }
+            .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = .5f), spotColor = Color.Black.copy(alpha = .5f))
+            .nexusPanel(shape)
+            .padding(5.dp),
+    ) {
+        NexusHoldItem(Modifier.weight(1f), t("Выбрать", "Select"), NexusIcons.Check, chosen == 0) { choose(0, pick) }
+        NexusHoldItem(Modifier.weight(1f), t("Пинг", "Ping"), NexusIcons.Ping, chosen == 1) { choose(1, ping) }
+    }
+}
+
+@Composable
+private fun NexusHoldItem(modifier: Modifier, label: String, icon: ImageVector, chosen: Boolean, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val md = NX.md3
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (pressed || chosen) 1f else 0f, tween(140), label = "nxHold")
+    val ink = androidx.compose.ui.graphics.lerp(md.onSurface, md.onPrimary, lit)
+    Row(
+        modifier.fillMaxSize().clip(RoundedCornerShape(50)).background(md.primary.copy(alpha = lit)).clickable(src, null, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = androidx.compose.ui.graphics.lerp(md.primary, md.onPrimary, lit), modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

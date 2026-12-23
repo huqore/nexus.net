@@ -65,14 +65,15 @@ internal fun AccountModern(vm: MainViewModel, detailed: Boolean, onOpen: () -> U
     val providersList by vm.providers.collectAsStateWithLifecycle()
     val nexusProvider = providersList.firstOrNull { !it.isLocal } ?: providersList.firstOrNull()
     val m3 = NX.style == DesignStyle.MATERIAL3
-    val gap = if (m3) 2.dp else 8.dp
+    val gap = if (NX.nexus) 3.dp else if (m3) 2.dp else 8.dp
 
     Section(if (detailed) null else stringResource(R.string.settings_section_user), segmented = true) {
         val user = tgUser
         if (user == null) {
             Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.tg_auth_banner_subtitle), fontSize = 14.sp, color = NX.muted2, lineHeight = 19.sp)
-                Button(
+                if (NX.nexus) NexusButton(stringResource(R.string.tg_auth_btn_login), NexusIcons.Send, Modifier.fillMaxWidth()) { vm.startTelegramAuth() }
+                else Button(
                     onClick = { vm.startTelegramAuth() },
                     colors = ButtonDefaults.buttonColors(containerColor = NX.accent, contentColor = NX.onAccent),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -140,13 +141,13 @@ internal fun AccountModern(vm: MainViewModel, detailed: Boolean, onOpen: () -> U
                         .background((if (ok) NX.green else NX.red).copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
-                if (!detailed) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = NX.muted, modifier = Modifier.padding(start = 4.dp).size(22.dp))
+                if (!detailed) Icon(nxIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, NexusIcons.Next), null, tint = NX.muted, modifier = Modifier.padding(start = 4.dp).size(22.dp))
             }
 
             if (detailed) {
-                FactRow(Icons.Filled.Event, stringResource(R.string.settings_sub_label), daysText)
-                FactRow(Icons.Filled.DataUsage, stringResource(R.string.settings_traffic_label), trafficText)
-                FactRow(Icons.Filled.Devices, stringResource(R.string.settings_devices_label), devicesText)
+                FactRow(nxIcon(Icons.Filled.Event, NexusIcons.CalendarDays), stringResource(R.string.settings_sub_label), daysText)
+                FactRow(nxIcon(Icons.Filled.DataUsage, NexusIcons.Gauge), stringResource(R.string.settings_traffic_label), trafficText)
+                FactRow(nxIcon(Icons.Filled.Devices, NexusIcons.Smartphone), stringResource(R.string.settings_devices_label), devicesText)
 
                 val today = remember { net.nexus.app.data.TrafficStatsManager.getTodayBytes(context) }
                 val week = remember { net.nexus.app.data.TrafficStatsManager.getWeekBytes(context) }
@@ -165,6 +166,14 @@ internal fun AccountModern(vm: MainViewModel, detailed: Boolean, onOpen: () -> U
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (NX.nexus) {
+                    NexusPill(stringResource(R.string.acct_logout_short), NexusIcons.LogOut, Modifier.weight(1f), ink = NX.red, onClick = onLogout)
+                    NexusPill(
+                        if (syncCooldown > 0) stringResource(R.string.tg_auth_btn_sync_cooldown, syncCooldown) else stringResource(R.string.acct_refresh_short),
+                        NexusIcons.RefreshCw, Modifier.weight(1.25f), enabled = !isSyncing && syncCooldown == 0, busy = isSyncing,
+                    ) { vm.syncTelegramSubscription() }
+                    return@Row
+                }
                 TextButton(onClick = onLogout, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.acct_logout_short), color = NX.red, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -194,7 +203,7 @@ internal fun AccountModern(vm: MainViewModel, detailed: Boolean, onOpen: () -> U
 private fun FactRow(icon: ImageVector, label: String, value: String) {
     val m3 = NX.style == DesignStyle.MATERIAL3
     Row(Modifier.fillMaxWidth().nxSegment(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = if (m3) NX.md3.onSurfaceVariant else NX.text.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = if (NX.nexus) NX.md3.primary else if (m3) NX.md3.onSurfaceVariant else NX.text.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
         Text(label, fontSize = 15.sp, color = NX.muted2, maxLines = 1, modifier = Modifier.weight(1f))
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

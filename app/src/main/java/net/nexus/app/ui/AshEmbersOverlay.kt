@@ -56,16 +56,13 @@ private fun generateAsh(count: Int): List<AshParticle> {
 fun AshEmbersOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     val density = LocalDensity.current.density
     val particles = remember { generateAsh(46) }
-    val timeMs by rememberInfiniteTransition(label = "ashAnimation").animateFloat(
-        initialValue = 0f, targetValue = 120_000f,
-        animationSpec = infiniteRepeatable(tween(120_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "ashTime",
-    )
+    val clock = rememberFallClock()
+    val scrap = remember { androidx.compose.ui.graphics.Path() }
     val ashTones = remember { listOf(Color(0xFF57534E), Color(0xFF78716C), Color(0xFFA8A29E)) }
     val emberCore = remember(tint) { tint?.let { particleShades(it).take(3) } ?: listOf(Color(0xFFFFB347), Color(0xFFFF7A1A), Color(0xFFFF4D1A)) }
 
     Canvas(modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
-        val t = timeMs / 1000f
+        val t = clock.floatValue
         val w = size.width
         val h = size.height
         val totalH = h + 80f * density
@@ -81,25 +78,26 @@ fun AshEmbersOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
                 val core = emberCore[p.tone]
                 val r = p.size * density
                 drawCircle(
-                    Brush.radialGradient(listOf(core.copy(alpha = 0.6f * flicker), Color.Transparent), center = c, radius = r * 3.6f),
-                    radius = r * 3.6f, center = c,
+                    Brush.radialGradient(listOf(core.copy(alpha = 0.42f * flicker), Color.Transparent), center = c, radius = r * 2.3f),
+                    radius = r * 2.3f, center = c,
                 )
                 drawCircle(core.copy(alpha = 0.95f * flicker), radius = r * 0.55f, center = c)
                 drawCircle(Color(0xFFFFE8C2).copy(alpha = 0.7f * flicker), radius = r * 0.22f, center = c)
             } else {
-                // Irregular ash flake (rotated rectangle with a slightly lighter edge).
+                // Irregular ash flake.
                 val s = p.size * density
                 rotate(degrees = (p.spin * t + p.phase * 57f) % 360f, pivot = c) {
-                    drawRect(
-                        ashTones[p.tone].copy(alpha = 0.75f),
-                        topLeft = Offset(x - s / 2, y - s / 3),
-                        size = Size(s, s * 0.66f),
-                    )
-                    drawRect(
-                        Color(0xFF1C1917).copy(alpha = 0.55f),
-                        topLeft = Offset(x - s / 2, y - s / 3),
-                        size = Size(s, s * 0.12f),
-                    )
+                    // it turns over in the air as well, so it gets thin and wide again
+                    val turn = 0.35f + 0.65f * kotlin.math.abs(sin(t * (0.7f + p.swayFreq) + p.phase))
+                    scrap.rewind()
+                    for (i in 0 until 7) {
+                        val a = i * 0.8976f
+                        val k = s * (0.36f + 0.22f * sin(p.phase * 7f + i * 2.4f))
+                        val px = x + kotlin.math.cos(a) * k * 1.25f; val py = y + sin(a) * k * turn
+                        if (i == 0) scrap.moveTo(px, py) else scrap.lineTo(px, py)
+                    }
+                    scrap.close()
+                    drawPath(scrap, ashTones[p.tone].copy(alpha = 0.7f))
                 }
             }
         }

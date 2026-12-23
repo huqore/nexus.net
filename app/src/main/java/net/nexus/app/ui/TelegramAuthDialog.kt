@@ -80,7 +80,8 @@ fun TelegramAuthDialog(state: TelegramAuthState, vm: MainViewModel) {
                 .nxDialogSurface(RoundedCornerShape(28.dp))
                 .padding(24.dp)
         ) {
-            Column(
+            if (NX.nexus) NexusTelegramBody(state, vm)
+            else Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -363,6 +364,64 @@ fun TelegramAuthDialog(state: TelegramAuthState, vm: MainViewModel) {
                     TelegramAuthState.Idle -> Unit
                 }
             }
+        }
+    }
+}
+
+/** The same steps in the NEXUS style. */
+@Composable
+private fun NexusTelegramBody(state: TelegramAuthState, vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val c = NX.md3
+    @Composable fun title(id: Int) = Text(
+        stringResource(id), fontFamily = UnboundedFamily, fontSize = 20.sp, lineHeight = 24.sp, letterSpacing = (-0.7).sp, color = c.onSurface,
+        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
+    )
+    @Composable fun body(text: String, color: androidx.compose.ui.graphics.Color = c.onSurfaceVariant) =
+        Text(text, fontSize = 14.5.sp, lineHeight = 20.sp, color = color, textAlign = TextAlign.Center)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        when (state) {
+            is TelegramAuthState.CreatingSession -> {
+                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) { NxSpinner(56.dp, c.primary) }
+                title(R.string.tg_auth_dialog_title)
+                body(stringResource(R.string.tg_auth_preparing))
+                NexusTextButton(stringResource(R.string.update_btn_cancel), Modifier.padding(top = 10.dp)) { vm.dismissTelegramAuthDialog() }
+            }
+            is TelegramAuthState.WaitingConfirmation -> {
+                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    NxSpinner(64.dp, c.primary)
+                    Icon(NexusIcons.Send, null, tint = c.primary, modifier = Modifier.size(24.dp))
+                }
+                title(R.string.tg_auth_dialog_title)
+                body(stringResource(R.string.tg_auth_dialog_desc))
+                Text(stringResource(R.string.tg_auth_waiting), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = c.primary, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 14.dp))
+                NexusButton(stringResource(R.string.tg_auth_btn_open_bot), NexusIcons.Send, Modifier.fillMaxWidth()) {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(state.botUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                Spacer(Modifier.height(8.dp))
+                NexusPill(stringResource(R.string.tg_auth_confirmed_btn), NexusIcons.Check, Modifier.fillMaxWidth()) { vm.checkActiveTelegramAuthNow() }
+                NexusTextButton(stringResource(R.string.update_btn_cancel), Modifier.padding(top = 4.dp)) { vm.dismissTelegramAuthDialog() }
+            }
+            is TelegramAuthState.Success -> {
+                NexusBadge(NexusIcons.Check, NX.green, 64.dp)
+                title(R.string.tg_auth_success_title)
+                Text(state.user.formattedUsername, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.onSurface, modifier = Modifier.padding(bottom = 6.dp))
+                val hasSub = state.user.isSubscribed || state.user.status.equals("active", ignoreCase = true) || state.user.expireAt.isNotBlank() || state.serverCount > 0
+                when {
+                    state.serverCount > 0 -> body(stringResource(R.string.tg_auth_success_servers, state.serverCount), NX.green)
+                    hasSub -> body(stringResource(R.string.tg_auth_success_loading), NX.green)
+                    else -> body(stringResource(R.string.tg_auth_no_subscription), NX.yellow)
+                }
+                NexusButton(stringResource(R.string.tg_auth_great), null, Modifier.fillMaxWidth().padding(top = 20.dp)) { vm.dismissTelegramAuthDialog() }
+            }
+            is TelegramAuthState.Error -> {
+                NexusBadge(NexusIcons.CircleAlert, NX.red, 64.dp)
+                title(R.string.tg_auth_error_title)
+                body(state.message)
+                NexusButton(stringResource(R.string.retry), NexusIcons.RefreshCw, Modifier.fillMaxWidth().padding(top = 20.dp)) { vm.startTelegramAuth() }
+                NexusTextButton(stringResource(R.string.close), Modifier.padding(top = 4.dp), ink = c.onSurfaceVariant) { vm.dismissTelegramAuthDialog() }
+            }
+            TelegramAuthState.Idle -> Unit
         }
     }
 }

@@ -1,5 +1,8 @@
 package net.nexus.app.ui
 
+import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
 import android.net.Uri
@@ -128,11 +131,13 @@ import net.nexus.app.vpn.VpnStatus
 
 /** Home screen: logo, power button, status, server card, speed + ping tiles. */
 @Composable
-fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> Unit) {
+fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> Unit, serversOpen: Boolean = false, onServersOpen: (Boolean) -> Unit = {}) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     // "Small" button = the compact home (server list + connect bar). The wide layout already shows
     // the servers next to the button, so it keeps the button there.
-    if (settings.buttonSize == net.nexus.app.data.ButtonSize.COMPACT && !LocalWideLayout.current) {
+    // The NEXUS style has its own compact home, the planet (below).
+    val globe = globeHome(settings) && !LocalWideLayout.current
+    if (settings.buttonSize == net.nexus.app.data.ButtonSize.COMPACT && !LocalWideLayout.current && !globe) {
         CompactHome(vm, onToggle)
         return
     }
@@ -220,6 +225,64 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
         label = "glowColor"
     )
 
+    // NEXUS style: its own layout (NexusHome.kt); the secret RGB theme keeps its classic button
+    if (NX.nexus && settings.appTheme != AppTheme.SECRET_RGB) {
+        val tap = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.CLICK) }
+        Box(Modifier.fillMaxSize()) {
+            // on the planet they fall in front of it
+            if (!globe) HomeParticles(settings)
+            if (globe) {
+                val fresh by vm.freshPings.collectAsStateWithLifecycle()
+                val pingWait by vm.isPingCooldownActive.collectAsStateWithLifecycle()
+                val rx by VpnState.rxSpeedBps.collectAsStateWithLifecycle()
+                val scan by VpnState.scan.collectAsStateWithLifecycle()
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                // the list opens with pings in it: the first time they are measured without asking
+                LaunchedEffect(serversOpen, status) {
+                    if (serversOpen && status != VpnStatus.CONNECTING && vm.freshPings.value.size < 2 && vm.pinging.value.isEmpty()) vm.pingServers(allServers)
+                }
+                // the result of a test stays for a while, then the live speed comes back
+                var tested by remember { mutableStateOf(false) }
+                LaunchedEffect(speedTesting) { if (speedTesting) tested = true else if (tested) { delay(15_000); tested = false } }
+                val best = remember(allServers) { Store(ctx).peekAutoServer(allServers) }
+                NexusGlobeHome(
+                    GlobeHomeState(
+                        status, durationText, allServers, selected, isAuto, best, pinging, fresh, pingWait,
+                        down = speed?.takeIf { tested } ?: (rx * 8 / 1e6), speedTesting = speedTesting,
+                        pressEffect = settings.pressEffect, navCompact = settings.navCompact, scan = scan,
+                    ),
+                    GlobeHomeActions(
+                        onToggle = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE); onToggle() },
+                        onOpenServers = { if (it) tap(); onServersOpen(it) }, 
+                        // one after the other: a running download would spoil the ping
+                        onMeasure = {
+                            tap(); vm.checkSelected()
+                            if (connected) scope.launch {
+                                delay(150)
+                                kotlinx.coroutines.withTimeoutOrNull(4_000) { vm.pinging.first { selected?.id !in it } }
+                                vm.runSpeedTest()
+                            }
+                        },
+                        onPingAll = { tap(); vm.pingServers(allServers) },
+                        onSelect = vm::select, onPingOne = vm::pingOne, onTick = { tap() },
+                        onHold = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE) },
+                    ),
+                    serversOpen,
+                    particles = { HomeParticles(settings) },
+                )
+            } else NexusHome(
+                status = status, duration = durationText, selected = selected, isAuto = isAuto,
+                pingMs = pingMs, pinging = selected != null && selected.id in pinging,
+                speed = speed?.let { String.format(locale, if (it < 10) "%.1f %s" else "%.0f %s", it, mbpsUnit) }, speedTesting = speedTesting,
+                pressEffect = settings.pressEffect, navCompact = settings.navCompact,
+                onToggle = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TOGGLE); onToggle() },
+                onServer = { tap(); onAddServers() }, onPing = { tap(); vm.checkSelected() }, onSpeed = { tap(); vm.runSpeedTest() },
+            )
+            ExpiryNotice(showExpiryWarning && showInAppNotification && !dismissedNotification, daysLeft ?: 0L, Modifier.align(Alignment.TopCenter)) { dismissedNotification = true }
+        }
+        return
+    }
+
     val rootPos = remember { floatArrayOf(0f, 0f) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { val p = it.positionInRoot(); rootPos[0] = p.x; rootPos[1] = p.y }) {
         // dynamic animated ambient glow behind the button
@@ -233,23 +296,6 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
                 ),
                 radius = r, center = c,
             )
-        }
-
-        // Falling particles behind all elements on home screen
-        when (settings.appTheme) {
-            AppTheme.SAKURA -> SakuraPetalsOverlay()
-            AppTheme.WINTER -> WinterSnowOverlay()
-            AppTheme.SECRET_RGB -> SecretBunnyCatOverlay()
-            AppTheme.CUSTOM -> {
-                val tint = settings.customParticleColor.takeIf { it != 0 }?.let { Color(it) }
-                when (settings.customParticles) {
-                net.nexus.app.data.CustomParticles.SAKURA -> SakuraPetalsOverlay(tint = tint)
-                net.nexus.app.data.CustomParticles.SNOW -> WinterSnowOverlay(tint = tint)
-                net.nexus.app.data.CustomParticles.ASH -> AshEmbersOverlay(tint = tint)
-                net.nexus.app.data.CustomParticles.NONE -> Unit
-                }
-            }
-            else -> Unit
         }
 
         // Liquid Glass drop: drawn ABOVE the whole screen (a slot holds its place in the column) and
@@ -269,9 +315,11 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             if (connected || connecting) 1f else 0.9f,
             spring(dampingRatio = 0.6f, stiffness = 300f), label = "btnOnScale",
         )
+        // what falls is recorded with the screen: the glass drop bends it as it passes underneath
+        Box(Modifier.fillMaxSize().then(if (dropOnTop) Modifier.liquidHomeSource() else Modifier)) {
+        HomeParticles(settings)
         Column(
             Modifier.fillMaxSize()
-                .then(if (dropOnTop) Modifier.liquidHomeSource() else Modifier)
                 .statusBarsPadding().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -356,6 +404,7 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             if (wide) Spacer(Modifier.navigationBarsPadding().height(if (shortWindow) 12.dp else 24.dp))
             else Spacer(Modifier.height(if (settings.navCompact) (if (fluentBar) 104.dp else 126.dp) else if (fluentBar) 112.dp else 134.dp))
         }
+        }
 
         if (dropOnTop) Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(slotPos.x.toInt(), slotPos.y.toInt()) }.crumbly()
@@ -379,40 +428,53 @@ fun ConnectScreen(vm: MainViewModel, onToggle: () -> Unit, onAddServers: () -> U
             )
         }
 
-        // In-App Expiry Notification floating smoothly from top
-        AnimatedVisibility(
-            visible = showExpiryWarning && showInAppNotification && !dismissedNotification,
-            enter = slideInVertically(
-                initialOffsetY = { -it - 60 },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) + fadeIn(tween(300)),
-            exit = slideOutVertically(
-                targetOffsetY = { -it - 60 },
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            InAppSubscriptionNotification(
-                daysLeft = daysLeft ?: 0L,
-                onRenew = {
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/NEXUSnet_robot")).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                        }
-                        ctx.startActivity(intent)
-                    }
-                },
-                onDismiss = {
-                    dismissedNotification = true
-                }
+        ExpiryNotice(showExpiryWarning && showInAppNotification && !dismissedNotification, daysLeft ?: 0L, Modifier.align(Alignment.TopCenter)) { dismissedNotification = true }
+    }
+}
+
+/** Falling particles of the seasonal and custom themes, behind everything on the home screen. */
+@Composable
+private fun HomeParticles(settings: net.nexus.app.data.Settings) {
+    when (val theme = settings.appTheme) {
+        AppTheme.SECRET_RGB -> SecretBunnyCatOverlay()
+        AppTheme.CUSTOM -> FallingParticles(settings.customParticles, settings.customParticleColor.takeIf { it != 0 }?.let { Color(it) })
+        else -> FallingParticles(theme.particles)
+    }
+}
+
+/** "The subscription is about to run out", sliding in from the top. */
+@Composable
+private fun ExpiryNotice(visible: Boolean, daysLeft: Long, modifier: Modifier, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            initialOffsetY = { -it - 60 },
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
             )
-        }
+        ) + fadeIn(tween(300)),
+        exit = slideOutVertically(
+            targetOffsetY = { -it - 60 },
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(180)),
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        InAppSubscriptionNotification(
+            daysLeft = daysLeft,
+            onRenew = {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/NEXUSnet_robot")).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                    ctx.startActivity(intent)
+                }
+            },
+            onDismiss = onDismiss
+        )
     }
 }
 
@@ -496,7 +558,7 @@ internal fun PowerButton(
     val expressive = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
     val iconTint by animateColorAsState(
         when (status) {
-            VpnStatus.CONNECTED -> if (expressive) NX.md3.onPrimary else Color.White
+            VpnStatus.CONNECTED -> if (expressive) NX.md3.onPrimary else if (NX.style == net.nexus.app.data.DesignStyle.FLUENT && NX.btnGradTop.luminance() > .5f) NX.text else Color.White
             VpnStatus.CONNECTING -> NX.yellow
             VpnStatus.ERROR -> NX.red
             VpnStatus.DISCONNECTED -> if (expressive) NX.md3.onSecondaryContainer else NX.muted2
@@ -541,6 +603,7 @@ internal fun PowerButton(
         if (glassFace) {
             Box(Modifier.size(buttonSize - (22.dp + 7.dp * 1.3f) * 2 + 2.dp).liquidGlass(CircleShape, GlassSpec.Lens))
         }
+        val prism by animateFloatAsState(prismShare(status), tween(900), label = "btnPrism")
         val expressiveShape = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3 && !isSecretRgb
         if (expressiveShape) {
             PressFxLayer(fx, PressFxKind.SHAPE_BURST, listOf(NX.md3.primary, NX.md3.tertiary, NX.md3.primaryContainer, NX.md3.secondaryContainer))
@@ -595,8 +658,9 @@ internal fun PowerButton(
 
             // soft halo + crisp ring in active theme color
             val haloAlpha = if (connected) 0.30f * breathePulse else 0.18f * ringAlpha
-            drawCircle(color = ringColor.copy(alpha = haloAlpha), radius = r, style = Stroke(stroke * 2.8f))
-            drawCircle(color = ringColor.copy(alpha = ringAlpha), radius = r, style = Stroke(stroke))
+            val ringBrush = if (prism > .01f) Brush.sweepGradient(rainbowAround(ringColor, prism, NX.isLightTheme)) else androidx.compose.ui.graphics.SolidColor(ringColor)
+            drawCircle(ringBrush, radius = r, alpha = haloAlpha, style = Stroke(stroke * 2.8f))
+            drawCircle(ringBrush, radius = r, alpha = ringAlpha, style = Stroke(stroke))
 
             if (connecting) {
                 rotate(angle) {
@@ -690,6 +754,7 @@ private fun GlassPowerButton(
     val tintAlpha by animateFloatAsState(extraTint, tween(400), label = "glassBtnExtraTint")
     val light = NX.isLightTheme
     val face = buttonSize * 0.74f
+    val prism by animateFloatAsState(prismShare(status), tween(900), label = "glassBtnPrism")
     Box(Modifier.size(buttonSize), contentAlignment = Alignment.Center) {
         PressFxLayer(fx, PressFxKind.RING, listOf(NX.accent))
         Canvas(Modifier.fillMaxSize()) {
@@ -722,7 +787,10 @@ private fun GlassPowerButton(
                 .drawWithContent {
                     val r = size.minDimension / 2f
                     // prominent (tinted) glass when connected, a faint status tint otherwise
-                    drawCircle(tint.copy(alpha = 0.66f * prominent + tintAlpha))
+                    if (prism > .01f) {
+                        drawCircle(Brush.sweepGradient(rainbowAround(tint, prism * .8f, light)), alpha = 0.66f * prominent + tintAlpha)
+                        drawCircle(Brush.radialGradient(0f to tint, .5f to tint, 1f to tint.copy(alpha = 0f)), alpha = 0.66f * prominent + tintAlpha)
+                    } else drawCircle(tint.copy(alpha = 0.66f * prominent + tintAlpha))
                     // soft sheen across the top
                     drawCircle(
                         Brush.verticalGradient(
@@ -752,56 +820,6 @@ private fun GlassPowerButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.PowerSettingsNew, null, tint = iconTint, modifier = Modifier.size(face * 0.42f))
-        }
-    }
-}
-
-@Composable
-private fun StatusLabel(status: VpnStatus) {
-    val (color, text) = when (status) {
-        VpnStatus.CONNECTED -> NX.green to R.string.status_connected
-        VpnStatus.CONNECTING -> NX.yellow to R.string.status_connecting
-        VpnStatus.ERROR -> NX.red to R.string.status_error
-        VpnStatus.DISCONNECTED -> NX.muted to R.string.status_disconnected
-    }
-
-    val animatedColor by animateColorAsState(color, tween(350), label = "statusColor")
-
-    // Pulse only while connecting; otherwise no infinite animation (and no constant recomposition).
-    val dotPulseScale = if (status == VpnStatus.CONNECTING) {
-        val dotPulseTransition = rememberInfiniteTransition(label = "dotPulse")
-        dotPulseTransition.animateFloat(
-            initialValue = 0.85f,
-            targetValue = 1.35f,
-            animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "dotPulseScale"
-        ).value
-    } else 1f
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(9.dp)
-                .scale(if (status == VpnStatus.CONNECTING) dotPulseScale else 1f)
-                .clip(CircleShape)
-                .background(animatedColor)
-        )
-        Spacer(Modifier.width(10.dp))
-        AnimatedContent(
-            targetState = text,
-            transitionSpec = {
-                (slideInVertically(tween(260)) { height -> height / 2 } + fadeIn(tween(220)))
-                    .togetherWith(slideOutVertically(tween(200)) { height -> -height / 2 } + fadeOut(tween(180)))
-            },
-            label = "statusTextTransition"
-        ) { targetRes ->
-            val emoji = when (targetRes) {
-                R.string.status_connected -> "🚀"
-                R.string.status_connecting -> "⚡"
-                R.string.status_error -> "❌"
-                else -> "💤"
-            }
-            Text(slopify(stringResource(targetRes), emoji), color = animatedColor, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -846,7 +864,7 @@ private fun StatusCapsule(status: VpnStatus, duration: String?) {
             targetState = text,
             transitionSpec = {
                 (slideInVertically(tween(260)) { h -> h / 2 } + fadeIn(tween(220)))
-                    .togetherWith(slideOutVertically(tween(200)) { h -> -h / 2 } + fadeOut(tween(180)))
+                    .togetherWith(slideOutVertically(tween(200)) { h -> -h / 2 } + fadeOut(tween(100))).using(androidx.compose.animation.SizeTransform(clip = false))
             },
             label = "capsuleText",
         ) { res ->
@@ -872,41 +890,6 @@ private fun StatusCapsule(status: VpnStatus, duration: String?) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SessionTimerBadge(
-    duration: String,
-    modifier: Modifier = Modifier
-) {
-    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
-    val shape = if (NX.style != net.nexus.app.data.DesignStyle.FLUENT) RoundedCornerShape(percent = 50) else nxCardShape(16.dp)
-    Row(
-        modifier = modifier
-            .clip(shape)
-            .then(
-                if (m3) Modifier.background(NX.md3.secondaryContainer)
-                else Modifier.background(NX.card.copy(alpha = 0.85f)).nxBorder(shape)
-            )
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(
-            Icons.Filled.Schedule,
-            contentDescription = null,
-            tint = if (m3) NX.md3.onSecondaryContainer else NX.accentLight,
-            modifier = Modifier.size(15.dp)
-        )
-        Text(
-            text = duration,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (m3) NX.md3.onSecondaryContainer else NX.text,
-            // tabular figures only here: the running seconds keep their width and don't wobble
-            style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-        )
     }
 }
 
@@ -968,18 +951,12 @@ private fun ServerCard(
         }
         AnimatedContent(
             targetState = titleText,
-            transitionSpec = { (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(200))).togetherWith(slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(150))) },
+            transitionSpec = { (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(200))).togetherWith(slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(100))).using(androidx.compose.animation.SizeTransform(clip = false)) },
             modifier = Modifier.weight(1f),
             label = "serverNameTransition"
         ) { text ->
             Column {
-                Text(
-                    text,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (m3) NX.md3.onSurface else androidx.compose.ui.graphics.Color.Unspecified,
-                    maxLines = 1,
-                )
+                FitText(text, 18f, 15f, FontWeight.Medium, if (m3) NX.md3.onSurface else Color.Unspecified)
                 if (isAuto && !isConnected) {
                     Text(
                         stringResource(R.string.auto_server_desc),
@@ -1031,9 +1008,9 @@ private fun GlassHomePlatter(
                         }
                         AnimatedContent(
                             targetState = title,
-                            transitionSpec = { (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(200))).togetherWith(slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(150))) },
+                            transitionSpec = { (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(200))).togetherWith(slideOutVertically(tween(180)) { -it / 3 } + fadeOut(tween(100))).using(androidx.compose.animation.SizeTransform(clip = false)) },
                             label = "glassTileName",
-                        ) { t -> Text(t, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ios.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        ) { t -> FitText(t, 20f, 16f, FontWeight.Bold, Ios.label) }
                         Spacer(Modifier.height(6.dp))
                         // status lives here: a coloured dot, then the running time (or the state while not connected)
                         val dot by animateColorAsState(
@@ -1116,12 +1093,12 @@ private fun GlassStat(icon: ImageVector, label: String, value: String, loading: 
             Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Ios.secondary, maxLines = 1)
         }
         Box(Modifier.height(28.dp), contentAlignment = Alignment.CenterStart) {
-            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = NX.accent)
+            if (loading) NxSpinner(18.dp, NX.accent)
             else AnimatedContent(
                 targetState = value,
                 transitionSpec = {
                     (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(140)))
+                        .togetherWith(slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(100))).using(androidx.compose.animation.SizeTransform(clip = false))
                 },
                 label = "glassStatValue",
             ) { v ->
@@ -1174,13 +1151,13 @@ private fun InfoTile(
             Text(label, color = if (m3) NX.md3.onSurfaceVariant else NX.muted, fontSize = 12.sp, maxLines = 1)
             Box(Modifier.height(26.dp), contentAlignment = Alignment.CenterStart) {
                 if (loading) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = if (m3) NX.md3.primary else NX.accent)
+                    NxSpinner(16.dp, if (m3) NX.md3.primary else NX.accent)
                 } else {
                     AnimatedContent(
                         targetState = value,
                         transitionSpec = {
                             (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180)))
-                                .togetherWith(slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(140)))
+                                .togetherWith(slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(100))).using(androidx.compose.animation.SizeTransform(clip = false))
                         },
                         label = "infoTileValue"
                     ) { targetVal ->
@@ -1202,7 +1179,7 @@ private fun InfoTile(
 
 
 @Composable
-private fun InAppSubscriptionNotification(
+internal fun InAppSubscriptionNotification(
     daysLeft: Long,
     onRenew: () -> Unit,
     onDismiss: () -> Unit
@@ -1214,7 +1191,8 @@ private fun InAppSubscriptionNotification(
         label = "notificationSwipeY"
     )
 
-    val shape = RoundedCornerShape(14.dp)
+    val nexus = NX.nexus
+    val shape = RoundedCornerShape(if (nexus) 24.dp else 14.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1238,9 +1216,8 @@ private fun InAppSubscriptionNotification(
                 spotColor = Color.Black.copy(alpha = 0.8f),
                 ambientColor = NX.yellow.copy(alpha = 0.25f)
             )
-            .clip(shape)
-            .background(Color(0xFF0F172A))
-            .border(
+            .then(if (nexus) Modifier.nexusPanel(shape) else Modifier.clip(shape).background(Color(0xFF0F172A)))
+            .then(if (nexus) Modifier else Modifier.border(
                 width = 1.dp,
                 brush = Brush.horizontalGradient(
                     listOf(
@@ -1250,9 +1227,9 @@ private fun InAppSubscriptionNotification(
                     )
                 ),
                 shape = shape
-            )
+            ))
             .clickable { onRenew() }
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = if (nexus) 14.dp else 10.dp, vertical = if (nexus) 10.dp else 7.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1266,7 +1243,7 @@ private fun InAppSubscriptionNotification(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.HourglassTop,
+                    imageVector = nxIcon(Icons.Filled.HourglassTop, NexusIcons.Hourglass),
                     contentDescription = null,
                     tint = NX.yellow,
                     modifier = Modifier.size(15.dp)
@@ -1285,7 +1262,7 @@ private fun InAppSubscriptionNotification(
                         text = stringResource(R.string.sub_expiry_warning_title),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = if (nexus) NX.md3.onSurface else Color.White,
                         maxLines = 1
                     )
 
@@ -1305,7 +1282,11 @@ private fun InAppSubscriptionNotification(
 
             Spacer(Modifier.width(6.dp))
 
-            Button(
+            if (nexus) Box(
+                Modifier.height(36.dp).clip(CircleShape).background(NX.yellow).clickable(onClick = onRenew).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.sub_expiry_renew_short), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (NX.isLightTheme) Color.White else Color.Black, maxLines = 1) }
+            else Button(
                 onClick = onRenew,
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -1333,7 +1314,7 @@ private fun InAppSubscriptionNotification(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = nxIcon(Icons.Filled.Close, NexusIcons.X),
                     contentDescription = "Close",
                     tint = NX.muted2,
                     modifier = Modifier.size(14.dp)
@@ -1403,6 +1384,8 @@ private fun ExpressivePowerShape(connected: Boolean, connecting: Boolean, angle:
         ).value
     } else 0f
     val glow = NX.md3.primary
+    val prism by animateFloatAsState(prismShare(if (connected) VpnStatus.CONNECTED else if (connecting) VpnStatus.CONNECTING else VpnStatus.DISCONNECTED), tween(900), label = "cookiePrism")
+    val light = NX.isLightTheme
     val path = remember { androidx.compose.ui.graphics.Path() }
     val ring = remember { androidx.compose.ui.graphics.Path() }
     val seg = remember { androidx.compose.ui.graphics.Path() }
@@ -1418,6 +1401,11 @@ private fun ExpressivePowerShape(connected: Boolean, connecting: Boolean, angle:
         }
         ButtonShapes.path(path, radii, center.x, center.y, base, depth = lobe, rotation = cookieTurn)
         drawPath(path, fill)
+        // the light splits at the edge only: the middle stays clear for the sign
+        if (prism > .01f) {
+            drawPath(path, Brush.sweepGradient(rainbowAround(fill, prism * .7f, light)))
+            drawPath(path, Brush.radialGradient(0f to fill, .45f to fill, 1f to fill.copy(alpha = 0f), radius = base))
+        }
         if (connecting) {
             // The loading stroke runs along the button's own outline (same lobes, same spin), a few dp
             // outside it, instead of a plain circle around a cookie.

@@ -53,6 +53,7 @@ import net.nexus.app.R
 import net.nexus.app.auth.TelegramAuthManager
 import net.nexus.app.auth.TelegramUser
 import net.nexus.app.data.Store
+import net.nexus.app.diag.BugReport
 import net.nexus.app.diag.Diag
 
 /**
@@ -75,6 +76,18 @@ fun BugReportDialog(
         onDismiss()
     }
 
+    fun send() {
+        if (sending) return
+        sending = true
+        scope.launch {
+            val r = BugReport.send(ctx, user, comment)
+            sending = false
+            Toast.makeText(ctx, r.message, Toast.LENGTH_LONG).show()
+            if (r.done) close()
+        }
+    }
+    fun copy() { BugReport.copy(ctx, comment); Toast.makeText(ctx, ctx.getString(R.string.bug_copied), Toast.LENGTH_SHORT).show() }
+
     val shape = RoundedCornerShape(28.dp)
     Dialog(onDismissRequest = { if (!sending) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
@@ -87,7 +100,8 @@ fun BugReportDialog(
         ) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
+                    if (NX.nexus) NexusBadge(NexusIcons.Bug, NX.md3.primary, 48.dp)
+                    else Box(
                         Modifier.size(48.dp).clip(CircleShape).background(NX.accentDim),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -105,6 +119,16 @@ fun BugReportDialog(
                     color = NX.muted2, fontSize = 14.sp, lineHeight = 20.sp,
                 )
                 Spacer(Modifier.height(14.dp))
+                if (NX.nexus) {
+                    NexusInput(comment, { comment = it.take(2_000) }, stringResource(R.string.bug_comment_hint), lines = 3)
+                    Spacer(Modifier.height(16.dp))
+                    NexusButton(stringResource(R.string.bug_send), NexusIcons.Send, Modifier.fillMaxWidth(), busy = sending, onClick = ::send)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        NexusTextButton(stringResource(R.string.bug_copy), onClick = ::copy)
+                        NexusTextButton(stringResource(R.string.bug_close), ink = NX.md3.onSurfaceVariant) { if (!sending) close() }
+                    }
+                    return@Column
+                }
                 OutlinedTextField(
                     value = comment,
                     onValueChange = { comment = it.take(2_000) },
@@ -118,37 +142,7 @@ fun BugReportDialog(
                 )
                 Spacer(Modifier.height(18.dp))
                 Button(
-                    onClick = {
-                        if (sending) return@Button
-                        // one report per 7 minutes (the server checks too)
-                        val prefs = ctx.getSharedPreferences("nexus_diag", android.content.Context.MODE_PRIVATE)
-                        val left = BUG_COOLDOWN_MS - (System.currentTimeMillis() - prefs.getLong("last_bug_sent", 0L))
-                        if (left > 0) {
-                            Toast.makeText(ctx, ctx.getString(R.string.bug_cooldown, minutesLeft(left / 1000)), Toast.LENGTH_LONG).show()
-                            return@Button
-                        }
-                        sending = true
-                        scope.launch {
-                            val res = withContext(Dispatchers.IO) {
-                                val store = Store(ctx)
-                                TelegramAuthManager.sendBugReport(
-                                    user, store.getOrCreateHwid(), comment.trim(), Diag.headline(ctx), Diag.buildReport(ctx),
-                                )
-                            }
-                            sending = false
-                            when (res) {
-                                is TelegramAuthManager.BugSend.Sent -> {
-                                    prefs.edit().putLong("last_bug_sent", System.currentTimeMillis()).apply()
-                                    Toast.makeText(ctx, ctx.getString(R.string.bug_sent), Toast.LENGTH_LONG).show()
-                                    close()
-                                }
-                                is TelegramAuthManager.BugSend.Cooldown ->
-                                    Toast.makeText(ctx, ctx.getString(R.string.bug_cooldown, minutesLeft(res.waitSec.toLong())), Toast.LENGTH_LONG).show()
-                                is TelegramAuthManager.BugSend.Failed ->
-                                    Toast.makeText(ctx, ctx.getString(R.string.bug_send_failed), Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
+                    onClick = ::send,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(containerColor = NX.accent, contentColor = NX.onAccent),
@@ -158,7 +152,7 @@ fun BugReportDialog(
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { copyReport(ctx, comment) }) {
+                    TextButton(onClick = ::copy) {
                         Text(stringResource(R.string.bug_copy), color = NX.accentLight)
                     }
                     TextButton(onClick = { if (!sending) close() }) {
@@ -168,18 +162,4 @@ fun BugReportDialog(
             }
         }
     }
-}
-
-private const val BUG_COOLDOWN_MS = 7 * 60 * 1000L
-
-private fun minutesLeft(sec: Long): Int = ((sec + 59) / 60).toInt().coerceAtLeast(1)
-
-private fun copyReport(ctx: Context, comment: String) {
-    val text = buildString {
-        if (comment.isNotBlank()) appendLine(comment.trim()).appendLine()
-        append(Diag.buildReport(ctx))
-    }
-    val cm = ctx.getSystemService(ClipboardManager::class.java)
-    runCatching { cm?.setPrimaryClip(ClipData.newPlainText("NEXUS bug report", text)) }
-    Toast.makeText(ctx, ctx.getString(R.string.bug_copied), Toast.LENGTH_SHORT).show()
 }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.nexus.app.MainViewModel
@@ -111,7 +113,7 @@ fun AppearanceSandbox(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.TouchApp, null, tint = NX.accent, modifier = Modifier.size(16.dp))
+            Icon(nxIcon(Icons.Filled.TouchApp, NexusIcons.Hand), null, tint = NX.accent, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.sandbox_hint), fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
         }
@@ -125,7 +127,7 @@ fun AppearanceSandbox(
             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) },
             label = "sandboxPanel",
         ) { spot ->
-            when (spot) {
+            Box(if (NX.nexus && spot != null) Modifier.fillMaxWidth().nexusCard().padding(16.dp) else Modifier) { when (spot) {
                 Spot.STYLE -> StyleDropPicker(settings.designStyle) { tick(); ThemeTransition.change { vm.setDesignStyle(it) } }
                 Spot.BUTTON -> ButtonPanel(settings, onShape = { id ->
                     tick()
@@ -137,12 +139,13 @@ fun AppearanceSandbox(
                     // the style's own backdrop is only drawn without a photo
                     if (settings.bgPhotoVer == 0L) when (settings.designStyle) {
                         DesignStyle.LIQUID_GLASS -> StarsPanel(settings, vm)
+                        DesignStyle.NEXUS -> NexusBgPanel(settings, vm)
                         DesignStyle.FLUENT -> BloomPanel(settings.fluentBloom) { tick(); vm.setFluentBloom(it) }
                         else -> BgPanel(settings.bgShapes) { vm.setBgShapes(it) }
                     }
                 }
                 null -> Spacer(Modifier.height(0.dp))
-            }
+            } }
         }
     }
 }
@@ -151,8 +154,10 @@ fun AppearanceSandbox(
 
 @Composable
 private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, onSpot: (Spot) -> Unit) {
-    val style = settings.designStyle
+    val style = settings.designStyle.base
+    val nexus = settings.designStyle == DesignStyle.NEXUS
     val m3 = style == DesignStyle.MATERIAL3
+    val wide = LocalWideLayout.current
     val shape = RoundedCornerShape(28.dp)
     Box(
         Modifier
@@ -170,7 +175,8 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
         val previewPhoto = rememberCustomPhoto(CustomPhoto.BACKGROUND, settings.bgPhotoVer)
         if (previewPhoto != null) PhotoBackdrop(previewPhoto, settings.bgPhotoBlur, settings.bgPhotoDim)
         else if (style == DesignStyle.LIQUID_GLASS && settings.showStars) StarField(level = settings.starLevel, shooting = settings.shootingLevel, interactive = false)
-        if (m3 && previewPhoto == null) BackgroundShapes(
+        if (nexus && previewPhoto == null && settings.nexusBgLevel > 0) NexusBackdropArt(settings.nexusGrid, .4f + settings.nexusBgLevel * .2f)
+        if (m3 && !nexus && previewPhoto == null) BackgroundShapes(
             settings.bgShapes,
             listOf(NX.md3.surfaceContainerHigh.copy(alpha = 0.85f), NX.md3.surfaceContainerHighest.copy(alpha = 0.62f)),
         )
@@ -178,23 +184,32 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
         // Soft accent glow like the real home screen
         Canvas(Modifier.fillMaxSize()) {
             val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.42f)
-            drawCircle(Brush.radialGradient(listOf(NX.accent.copy(alpha = 0.16f), Color.Transparent), center = c, radius = size.width * 0.7f), radius = size.width * 0.7f, center = c)
+            drawCircle(Brush.radialGradient(listOf(NX.accent.copy(alpha = if (nexus) 0.24f else 0.16f), Color.Transparent), center = c, radius = size.width * 0.7f), radius = size.width * 0.7f, center = c)
+        }
+        // On a tablet the miniature is a tablet too: the bar stands on the left, servers on the right
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        if (wide) Box(Modifier.padding(start = 14.dp).width(if (settings.navCompact) 72.dp else 88.dp)) {
+            Hotspot(Spot.NAV, open == Spot.NAV, onSpot) { MiniRail(nexus, settings.navCompact) }
         }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 14.dp),
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Hotspot(Spot.STYLE, open == Spot.STYLE, onSpot) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
+                    if (nexus) NexusWordmark(25.sp) else Row(verticalAlignment = Alignment.Bottom) {
                         Text("NEXUS", fontSize = 26.sp, fontWeight = FontWeight.Black, color = NX.text)
                         Text(".net", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = NX.accentLight)
                     }
-                    Text("VPN", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = NX.muted, letterSpacing = 6.sp)
+                    if (!nexus) Text("VPN", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = NX.muted, letterSpacing = 6.sp)
                 }
             }
             val size = settings.buttonSize
-            if (size == net.nexus.app.data.ButtonSize.COMPACT) {
+            if (nexus && globeHome(settings) && !wide) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
+                    Hotspot(Spot.BUTTON, open == Spot.BUTTON, onSpot) { NexusGlobeStill(Modifier.fillMaxSize()) }
+                }
+            } else if (size == net.nexus.app.data.ButtonSize.COMPACT && !wide) {
                 // compact home, as on the real screen: server tiles that run under the connect bar and fade there
                 Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
                     MiniServerTiles(style, Modifier.fillMaxSize())
@@ -205,10 +220,11 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
             } else {
             Spacer(Modifier.weight(1f))
             Hotspot(Spot.BUTTON, open == Spot.BUTTON, onSpot) {
-                Box(Modifier.padding(10.dp).size(128.dp), contentAlignment = Alignment.Center) {
+                if (nexus) Box(Modifier.padding(6.dp)) { NexusOrbStill(150.dp, live = true) }
+                else Box(Modifier.padding(10.dp).size(128.dp), contentAlignment = Alignment.Center) {
                     PressFxLayer(
                         fx,
-                        when (style) { DesignStyle.MATERIAL3 -> PressFxKind.SHAPE_BURST; DesignStyle.FLUENT -> PressFxKind.RING; DesignStyle.LIQUID_GLASS -> PressFxKind.RING },
+                        if (m3) PressFxKind.SHAPE_BURST else PressFxKind.RING,
                         if (m3) listOf(NX.md3.primary, NX.md3.tertiary, NX.md3.primaryContainer, NX.md3.secondaryContainer) else listOf(NX.accent),
                     )
                     MiniPowerButton(settings)
@@ -216,11 +232,14 @@ private fun PreviewPhone(settings: Settings, open: Spot?, fx: PressFxTrigger, on
             }
             Spacer(Modifier.weight(1f))
             }
-            Hotspot(Spot.NAV, open == Spot.NAV, onSpot) {
-                Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                    MiniNav(style, settings.navCompact, Modifier.padding(horizontal = 8.dp), servers = settings.buttonSize != net.nexus.app.data.ButtonSize.COMPACT)
+            if (!wide) Hotspot(Spot.NAV, open == Spot.NAV, onSpot) {
+                Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    if (nexus) MiniDock(settings.navCompact, servers = settings.buttonSize != net.nexus.app.data.ButtonSize.COMPACT || globeHome(settings))
+                    else MiniNav(style, settings.navCompact, Modifier.padding(horizontal = 8.dp), servers = settings.buttonSize != net.nexus.app.data.ButtonSize.COMPACT)
                 }
             }
+        }
+        if (wide) MiniServerTiles(style, Modifier.weight(1.1f).padding(top = 40.dp, end = 14.dp, bottom = 14.dp).fillMaxHeight())
         }
     }
 }
@@ -263,7 +282,7 @@ private fun Hotspot(spot: Spot, active: Boolean, onClick: (Spot) -> Unit, conten
 
 @Composable
 private fun MiniPowerButton(settings: Settings) {
-    val style = settings.designStyle
+    val style = settings.designStyle.base
     val m3Radii = rememberShapeMorph(ButtonShapes.pickable(settings.m3ButtonShape))
     val kind = DropKind.fromId(settings.glassButtonShape)
     val path = remember { Path() }
@@ -273,6 +292,7 @@ private fun MiniPowerButton(settings: Settings) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
             when (style) {
+                DesignStyle.NEXUS -> Unit // drawn by NexusOrbStill
                 DesignStyle.MATERIAL3 -> {
                     ButtonShapes.path(path, m3Radii, center.x, center.y, r * 0.92f)
                     drawPath(path, tones.primary)
@@ -368,24 +388,25 @@ private fun androidx.compose.foundation.layout.RowScope.MiniNavItem(icon: ImageV
 // --------------------------------------------------------------------------------------- panels
 
 /**
- * The three design styles flow out of one small drop: a drop of the accent colour swells, then
- * splits and stretches into three columns that settle into the style previews.
+ * The design styles flow out of one small drop: a drop of the accent colour swells, then
+ * splits and stretches into columns that settle into the style previews.
  */
 @Composable
 private fun StyleDropPicker(selected: DesignStyle, onSelect: (DesignStyle) -> Unit) {
+    if (NX.nexus) { NexusStyleGrid(selected, onSelect); return }
     val inspection = androidx.compose.ui.platform.LocalInspectionMode.current
     val progress = remember { Animatable(if (inspection) 1f else 0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 150f)) }
     val styles = DesignStyle.entries
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(150.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(144.dp)) {
             val density = LocalDensity.current
-            val gap = 10.dp
-            val colW = (maxWidth - gap * 2) / 3
+            val gap = 8.dp
+            val colW = (maxWidth - gap * (styles.size - 1)) / styles.size
             val drop = 30.dp
             styles.forEachIndexed { i, style ->
-                // middle column leaves the drop first, the sides follow
-                val delay = if (i == 1) 0f else 0.12f
+                // the middle columns leave the drop first, the outer ones follow
+                val delay = if (i == 0 || i == styles.lastIndex) 0.12f else 0f
                 val p = ((progress.value - delay) / (1f - delay)).coerceIn(0f, 1.2f)
                 val pc = p.coerceIn(0f, 1f)
                 val w = drop + (colW - drop) * p
@@ -414,10 +435,10 @@ private fun StyleDropPicker(selected: DesignStyle, onSelect: (DesignStyle) -> Un
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             DesignStylePreview(style, Modifier.fillMaxWidth().weight(1f))
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(5.dp))
                             Text(
-                                stringResource(style.titleRes), fontSize = 12.sp, maxLines = 1, softWrap = false,
-                                overflow = TextOverflow.Visible,
+                                stringResource(style.titleRes), fontSize = 11.5.sp, lineHeight = 14.sp, maxLines = 2, minLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSel) NX.accentLight else NX.text,
                             )
@@ -441,7 +462,7 @@ private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect:
         NxChoiceGroup(listOf(net.nexus.app.data.ButtonSize.NORMAL, net.nexus.app.data.ButtonSize.COMPACT), settings.buttonSize, onSize, height = 40.dp) { o, _ ->
             Text(
                 stringResource(when (o) {
-                    net.nexus.app.data.ButtonSize.COMPACT -> R.string.btn_size_small
+                    net.nexus.app.data.ButtonSize.COMPACT -> if (NX.nexus) R.string.btn_size_orbit else R.string.btn_size_small
                     net.nexus.app.data.ButtonSize.NORMAL -> R.string.btn_size_normal
                 }),
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -449,20 +470,23 @@ private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect:
         }
         Text(
             stringResource(when (settings.buttonSize) {
-                net.nexus.app.data.ButtonSize.COMPACT -> R.string.btn_size_small_sub
+                net.nexus.app.data.ButtonSize.COMPACT -> if (globeHome(settings)) R.string.btn_size_globe_sub else R.string.btn_size_small_sub
                 net.nexus.app.data.ButtonSize.NORMAL -> R.string.btn_size_normal_sub
             }),
             fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp,
         )
-        Spacer(Modifier.height(2.dp))
-        PanelTitle(stringResource(R.string.sandbox_shape_title))
-        if (style == DesignStyle.FLUENT) {
+        // the planet has one round button: no shapes to choose from
+        if (!globeHome(settings)) Spacer(Modifier.height(2.dp))
+        if (!globeHome(settings)) PanelTitle(stringResource(R.string.sandbox_shape_title))
+        if (globeHome(settings)) Unit else if (style == DesignStyle.FLUENT) {
             Text(stringResource(R.string.sandbox_shape_fluent), fontSize = 13.sp, color = NX.muted2)
+        } else if (style == DesignStyle.NEXUS) {
+            Text(stringResource(R.string.sandbox_shape_nexus), fontSize = 13.sp, color = NX.muted2)
         } else {
             if (style == DesignStyle.LIQUID_GLASS) {
                 val current = DropKind.fromId(settings.glassButtonShape)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DropKind.entries.forEach { k ->
+                    DropKind.picks.forEach { k ->
                         DropCell(k, k == current, Modifier.weight(1f)) { onShape(k.id) }
                     }
                 }
@@ -481,6 +505,7 @@ private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect:
                 Text(
                     stringResource(
                         when (style) {
+                            DesignStyle.NEXUS -> if (globeHome(settings)) R.string.sandbox_effect_globe else R.string.sandbox_effect_nexus
                             DesignStyle.MATERIAL3 -> R.string.sandbox_effect_m3
                             DesignStyle.LIQUID_GLASS -> R.string.sandbox_effect_glass
                             DesignStyle.FLUENT -> R.string.sandbox_effect_fluent
@@ -489,7 +514,7 @@ private fun ButtonPanel(settings: Settings, onShape: (String) -> Unit, onEffect:
                     fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp,
                 )
             }
-            Switch(checked = settings.pressEffect, onCheckedChange = onEffect, colors = nxSwitchColors(NX.iconBtn))
+            NxSwitch(checked = settings.pressEffect, onCheckedChange = onEffect)
         }
     }
 }
@@ -573,9 +598,9 @@ private fun NavOption(value: Boolean, current: Boolean, title: Int, modifier: Mo
         // itself made both the same width, and a short box clipped the labels).
         Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.requiredSize(280.dp, 76.dp).graphicsLayer { scaleX = 0.52f; scaleY = 0.52f },
+                Modifier.requiredSize(if (NX.nexus) 330.dp else 280.dp, 76.dp).graphicsLayer { val s = if (NX.nexus) .46f else .52f; scaleX = s; scaleY = s },
                 contentAlignment = Alignment.Center,
-            ) { MiniNav(NX.style, value) }
+            ) { if (NX.nexus) MiniDock(value) else MiniNav(NX.style, value) }
         }
         Text(stringResource(title), fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, color = if (sel) NX.accentLight else NX.text)
     }
@@ -592,22 +617,106 @@ private fun BgPanel(count: Int, onChange: (Int) -> Unit) {
                 Text(stringResource(R.string.sandbox_bg_shapes), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text)
                 Text(stringResource(R.string.sandbox_bg_sub), fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
             }
-            Switch(
+            NxSwitch(
                 checked = count > 0,
-                onCheckedChange = { on -> HapticManager.trigger(ctx, net.nexus.app.data.HapticIntensity.LIGHT, HapticType.CLICK); onChange(if (on) last else 0) },
-                colors = nxSwitchColors(NX.iconBtn),
-            )
+                onCheckedChange = { on -> HapticManager.trigger(ctx, net.nexus.app.data.HapticIntensity.LIGHT, HapticType.CLICK); onChange(if (on) last else 0) })
         }
         androidx.compose.animation.AnimatedVisibility(visible = count > 0) {
             Column {
                 Text(stringResource(R.string.sandbox_bg_count, count.coerceAtLeast(1)), fontSize = 13.sp, color = NX.muted2)
-                androidx.compose.material3.Slider(
+                NxSlider(
                     value = count.coerceAtLeast(1).toFloat(),
                     onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != count) { last = n; onChange(n) } },
                     valueRange = 1f..BG_SHAPES_MAX.toFloat(),
-                    steps = BG_SHAPES_MAX - 2,
-                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
-                )
+                    steps = BG_SHAPES_MAX - 2)
+            }
+        }
+    }
+}
+
+/** The NEXUS dock in miniature: every size is the real one (NexusDock) times the same factor, so it never looks flattened. */
+@Composable
+private fun MiniDock(compact: Boolean, servers: Boolean = true) {
+    val t = NX.md3
+    val keys = listOfNotNull(R.string.tab_connect to NexusIcons.Home, (R.string.tab_servers to NexusIcons.Servers).takeIf { servers }, R.string.tab_settings to NexusIcons.Settings)
+    val small by animateFloatAsState(if (compact) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 300f), label = "miniDockW")
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val k = (maxWidth.value / 361f).coerceAtMost(1f)
+        val others = keys.size - 1
+        val width = androidx.compose.ui.util.lerp(361f, 88f + 62f * others + 14f, small.coerceIn(0f, 1.1f)); val high = 72f - 8f * small
+        Row(
+            Modifier.size((width * k).dp, (high * k).dp).clip(CircleShape).background(t.surfaceContainerLow).border(1.dp, t.primary.copy(alpha = .22f), CircleShape).padding((7 * k).dp),
+            horizontalArrangement = Arrangement.spacedBy((6 * k).dp),
+        ) {
+            keys.forEachIndexed { i, (label, icon) ->
+                Row(
+                    Modifier.weight(if (i == 0) 1.95f - .38f * small else 1f).fillMaxHeight().then(if (i == 0) Modifier.clip(CircleShape).background(t.primary) else Modifier.nexusPanel(CircleShape, 0f)),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, null, tint = if (i == 0) t.onPrimary else t.onSurfaceVariant, modifier = Modifier.size((24 * k).dp))
+                    if (i == 0 && !compact) Text(stringResource(label), fontSize = (15 * k).sp, letterSpacing = (-.02).em, fontWeight = FontWeight.Bold, color = t.onPrimary, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = (9 * k).dp))
+                }
+            }
+        }
+    }
+}
+
+/** The side bar of a wide window in miniature. */
+@Composable
+private fun MiniRail(nexus: Boolean, compact: Boolean) {
+    val t = NX.md3
+    Column(
+        Modifier.padding(8.dp).fillMaxWidth()
+            .then(if (nexus) Modifier.clip(RoundedCornerShape(26.dp)).background(t.surfaceContainerLow).border(1.dp, t.primary.copy(alpha = .22f), RoundedCornerShape(26.dp)).padding(5.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(if (nexus) 5.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        listOf(NexusIcons.Home to R.string.tab_connect, NexusIcons.Settings to R.string.tab_settings).forEachIndexed { i, (icon, label) ->
+            val on = i == 0
+            Column(
+                Modifier.fillMaxWidth().height(if (on && !compact) 68.dp else 46.dp)
+                    .then(if (on) Modifier.clip(RoundedCornerShape(21.dp)).background(if (nexus) t.primary else NX.accentDim) else if (nexus) Modifier.nexusPanel(RoundedCornerShape(21.dp), 0f) else Modifier),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(icon, null, tint = if (on) (if (nexus) t.onPrimary else NX.accentLight) else NX.muted, modifier = Modifier.size(19.dp))
+                if (on && !compact) Text(stringResource(label), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (nexus) t.onPrimary else NX.accentLight, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** NEXUS background: the wave or the pulsing grid, on/off and brightness. */
+@Composable
+private fun NexusBgPanel(settings: Settings, vm: net.nexus.app.MainViewModel) {
+    val ctx = LocalContext.current
+    val tick = { HapticManager.trigger(ctx, settings.hapticIntensity, HapticType.TICK) }
+    val level = settings.nexusBgLevel
+    var last by remember { mutableStateOf(if (level > 0) level else 3) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.nexus_bg_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text, modifier = Modifier.weight(1f).padding(end = 12.dp))
+            NxSwitch(checked = level > 0, onCheckedChange = { tick(); vm.setNexusBgLevel(if (it) last else 0) })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(false to R.string.nexus_bg_wave, true to R.string.nexus_bg_grid).forEach { (grid, title) ->
+                val sel = level > 0 && settings.nexusGrid == grid
+                val border by animateColorAsState(if (sel) NX.accent else NX.cardBorder, label = "bgArtBorder")
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).border(if (sel) 2.dp else 1.dp, border, RoundedCornerShape(18.dp))
+                        .selectable(selected = sel, role = Role.RadioButton) { tick(); vm.setNexusGrid(grid) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(84.dp).background(NX.md3.surface)) { NexusBackdropArt(grid) }
+                    Text(stringResource(title), fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold, color = if (sel) NX.accentLight else NX.text, maxLines = 1, modifier = Modifier.padding(vertical = 9.dp))
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = level > 0) {
+            Column {
+                Text(stringResource(R.string.sandbox_bloom_level, level.coerceAtLeast(1)), fontSize = 13.sp, color = NX.muted2)
+                NxSlider(
+                    value = level.coerceAtLeast(1).toFloat(),
+                    onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != level) { tick(); last = n; vm.setNexusBgLevel(n) } },
+                    valueRange = 1f..5f, steps = 3)
             }
         }
     }
@@ -624,18 +733,16 @@ private fun BloomPanel(level: Int, onChange: (Int) -> Unit) {
                 Text(stringResource(R.string.sandbox_bloom), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text)
                 Text(stringResource(R.string.sandbox_bloom_sub), fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
             }
-            Switch(checked = level > 0, onCheckedChange = { on -> onChange(if (on) last else 0) }, colors = nxSwitchColors(NX.iconBtn))
+            NxSwitch(checked = level > 0, onCheckedChange = { on -> onChange(if (on) last else 0) })
         }
         androidx.compose.animation.AnimatedVisibility(visible = level > 0) {
             Column {
                 Text(stringResource(R.string.sandbox_bloom_level, level.coerceAtLeast(1)), fontSize = 13.sp, color = NX.muted2)
-                androidx.compose.material3.Slider(
+                NxSlider(
                     value = level.coerceAtLeast(1).toFloat(),
                     onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != level) { last = n; onChange(n) } },
                     valueRange = 1f..5f,
-                    steps = 3,
-                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
-                )
+                    steps = 3)
             }
         }
     }
@@ -654,29 +761,25 @@ private fun StarsPanel(settings: Settings, vm: net.nexus.app.MainViewModel) {
                 Text(net.nexus.app.ui.AppLang.t("Живые звёзды: гаснут, загораются, разбегаются от пальца. Тап запускает падающую звезду",
                     "Living stars: fade, flare up, scatter from your finger. A tap launches a shooting star"), fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
             }
-            Switch(checked = settings.showStars, onCheckedChange = { tick(); vm.setShowStars(it) }, colors = nxSwitchColors(NX.iconBtn))
+            NxSwitch(checked = settings.showStars, onCheckedChange = { tick(); vm.setShowStars(it) })
         }
         androidx.compose.animation.AnimatedVisibility(visible = settings.showStars) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(net.nexus.app.ui.AppLang.t("Звёзд: ", "Stars: ") + starCountFor(settings.starLevel), fontSize = 13.sp, color = NX.muted2)
-                androidx.compose.material3.Slider(
+                NxSlider(
                     value = settings.starLevel.toFloat(),
                     onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != settings.starLevel) { tick(); vm.setStarLevel(n) } },
-                    valueRange = 1f..5f, steps = 3,
-                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
-                )
+                    valueRange = 1f..5f, steps = 3)
                 val names = listOf(
                     net.nexus.app.ui.AppLang.t("нет", "none"), net.nexus.app.ui.AppLang.t("редко", "rare"),
                     net.nexus.app.ui.AppLang.t("иногда", "sometimes"), net.nexus.app.ui.AppLang.t("часто", "often"),
                     net.nexus.app.ui.AppLang.t("звездопад", "meteor shower"),
                 )
                 Text(net.nexus.app.ui.AppLang.t("Падающие звёзды: ", "Shooting stars: ") + names[settings.shootingLevel.coerceIn(0, 4)], fontSize = 13.sp, color = NX.muted2)
-                androidx.compose.material3.Slider(
+                NxSlider(
                     value = settings.shootingLevel.toFloat(),
                     onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != settings.shootingLevel) { tick(); vm.setShootingLevel(n) } },
-                    valueRange = 0f..4f, steps = 3,
-                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
-                )
+                    valueRange = 0f..4f, steps = 3)
             }
         }
     }
@@ -709,11 +812,18 @@ private fun PhotoPickRow(kind: CustomPhoto, version: Long, title: Int, sub: Int,
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) androidx.compose.foundation.Image(thumb, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            else Icon(Icons.Filled.Image, null, tint = NX.muted2, modifier = Modifier.size(22.dp))
+            else Icon(nxIcon(Icons.Filled.Image, NexusIcons.Image), null, tint = NX.muted2, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(stringResource(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = NX.text)
             Text(stringResource(sub), fontSize = 12.sp, color = NX.muted2, lineHeight = 16.sp)
+        }
+        if (NX.nexus) {
+            if (version > 0L) NexusTextButton(stringResource(R.string.photo_remove), ink = NX.md3.onSurfaceVariant) { CustomPhotos.delete(ctx, kind); onVersion(0L) }
+            NexusTextButton(stringResource(if (version > 0L) R.string.photo_change else R.string.photo_pick)) {
+                picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            return@Row
         }
         if (version > 0L) androidx.compose.material3.TextButton(onClick = { CustomPhotos.delete(ctx, kind); onVersion(0L) }) {
             Text(stringResource(R.string.photo_remove), color = NX.muted2)
@@ -735,19 +845,15 @@ private fun PhotoBgPanel(settings: Settings, vm: net.nexus.app.MainViewModel) {
         androidx.compose.animation.AnimatedVisibility(visible = settings.bgPhotoVer > 0L) {
             Column {
                 Text(stringResource(R.string.photo_blur, settings.bgPhotoBlur), fontSize = 13.sp, color = NX.muted2)
-                androidx.compose.material3.Slider(
+                NxSlider(
                     value = settings.bgPhotoBlur.toFloat(),
                     onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != settings.bgPhotoBlur) vm.setBgPhotoBlur(n) },
-                    valueRange = 0f..40f,
-                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
-                )
+                    valueRange = 0f..40f)
                 Text(stringResource(R.string.photo_dim, settings.bgPhotoDim), fontSize = 13.sp, color = NX.muted2)
-                androidx.compose.material3.Slider(
+                NxSlider(
                     value = settings.bgPhotoDim.toFloat(),
                     onValueChange = { v -> val n = kotlin.math.round(v).toInt(); if (n != settings.bgPhotoDim) vm.setBgPhotoDim(n) },
-                    valueRange = 0f..85f,
-                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = NX.accent, activeTrackColor = NX.accent, inactiveTrackColor = NX.iconBtn),
-                )
+                    valueRange = 0f..85f)
             }
         }
     }

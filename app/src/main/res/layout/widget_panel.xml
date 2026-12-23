@@ -30,7 +30,7 @@
             android:singleLine="true"
             android:text="@string/status_disconnected"
             android:textColor="@color/widget_muted"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <Chronometer
             android:id="@+id/widget_timer"
@@ -38,7 +38,7 @@
             android:layout_height="wrap_content"
             android:fontFeatureSettings="tnum"
             android:textColor="@color/widget_text"
-            android:textSize="13sp"
+            android:textSize="13dp"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -52,7 +52,7 @@
         android:singleLine="true"
         android:text="@string/auto_server_title"
         android:textColor="@color/widget_text"
-        android:textSize="20sp"
+        android:textSize="20dp"
         android:textStyle="bold" />
 
     <LinearLayout
@@ -85,7 +85,7 @@
                 android:singleLine="true"
                 android:text="@string/widget_connect"
                 android:textColor="@color/widget_on_container"
-                android:textSize="14sp"
+                android:textSize="14dp"
                 android:textStyle="bold" />
         </LinearLayout>
 

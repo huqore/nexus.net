@@ -31,8 +31,7 @@ private fun PetShopPreview(style: DesignStyle, large: Boolean = false, mixed: Bo
     var pack by remember { mutableStateOf(CatPack(count = if (large || mixed) MAX_CATS else 3,
         selected = owned.toList().take(3), level = if (large) 5 else 3)) }
     var enabled by remember { mutableStateOf(true) }
-    NexusTheme(fontScale = if (large) 1.3f else 1f,
-        appTheme = if (large) AppTheme.BLACK_SCREEN else AppTheme.BASE, designStyle = style) {
+    NexusTheme(appTheme = if (large) AppTheme.WHITE_SCREEN else AppTheme.BASE, designStyle = style) {
         CatShopContent(pack, owned, enabled, ShopState(hours = 23 * 24 + 5),
             {}, { enabled = it }, { pack = it.normalized(owned) }, noShop, bottom = 16.dp,
             startInMarket = market, startTab = tab)
@@ -94,8 +93,8 @@ private fun PreviewOdds(style: DesignStyle, large: Boolean = false) {
     val locale = LocalConfiguration.current.locales[0]
     val previous = remember(locale) { Locale.getDefault().also { Locale.setDefault(locale) } }
     DisposableEffect(locale) { onDispose { Locale.setDefault(previous) } }
-    NexusTheme(fontScale = if (large) 1.3f else 1f, designStyle = style,
-        appTheme = if (large) AppTheme.BLACK_SCREEN else AppTheme.BASE) {
+    NexusTheme(designStyle = style,
+        appTheme = if (large) AppTheme.WHITE_SCREEN else AppTheme.BASE) {
         Column(Modifier.padding(20.dp)) {
             Section(null, segmented = style != DesignStyle.FLUENT) {
                 CasinoOdds(7, style == DesignStyle.FLUENT)

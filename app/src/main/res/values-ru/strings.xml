@@ -5,72 +5,31 @@
     <string name="notif_connecting">Подключение…</string>
     <string name="notif_disconnect">Отключить</string>
     <string name="vpn_login_required">Войдите в аккаунт, чтобы подключиться</string>
+    <string name="vpn_sub_inactive">подписка неактивна. Продлите её, чтобы подключиться</string>
+    <string name="vpn_no_servers">не удалось получить список серверов. Проверьте интернет и попробуйте ещё раз</string>
 
     <string name="tab_connect">Главная</string>
     <string name="tab_servers">Сервера</string>
     <string name="tab_settings">Настройки</string>
 
-    <string name="check">Проверить</string>
-    <string name="checking">Проверка…</string>
-    <string name="check_result">Задержка: %1$d мс</string>
-    <string name="check_fail">Нет ответа</string>
-    <string name="current_provider">ТЕКУЩИЙ ПРОВАЙДЕР</string>
-    <string name="no_provider_title">Серверов пока нет</string>
-    <string name="no_provider_text">Добавьте ссылку подписки, ссылку на сервер или JSON-конфиг на вкладке «Сервера».</string>
-    <string name="add_servers">Добавить сервера</string>
     <string name="status_disconnected">Отключено</string>
     <string name="status_connecting">Подключение…</string>
     <string name="status_connected">Подключено</string>
     <string name="status_error">Ошибка</string>
-    <string name="no_server_selected">Сначала выберите сервер</string>
     <string name="vpn_permission_denied">Разрешение VPN не выдано</string>
 
-    <string name="days_left">Осталось %1$d дн.</string>
-    <string name="unlimited">∞</string>
-    <string name="updated_hours">%1$dч</string>
-    <string name="updated_min">%1$dм</string>
-    <string name="updated_now">сейчас</string>
-    <string name="traffic_used">%1$s / %2$s</string>
-    <string name="traffic_used_unlimited">%1$s использовано</string>
-    <string name="btn_channel">Канал / Бот</string>
-    <string name="btn_support">Поддержка</string>
-    <string name="btn_site">Сайт</string>
-    <string name="menu_copy_url">Копировать ссылку</string>
-    <string name="menu_delete">Удалить</string>
-    <string name="menu_ping_all">Проверить все</string>
-    <string name="refresh">Обновить</string>
     <string name="refresh_failed">Не удалось обновить: %1$s</string>
     <string name="refreshed">Обновлено: серверов — %1$d</string>
 
     <string name="servers_title">Сервера</string>
-    <string name="add_title">Добавить сервера</string>
-    <string name="add_hint">Вставьте отдельный ключ vless://, vmess://, trojan://, ss:// или Xray JSON (подписка синхронизируется через бота)</string>
-    <string name="add_paste">Вставить</string>
-    <string name="add_confirm">Добавить</string>
     <string name="cancel">Отмена</string>
-    <string name="add_ok">Добавлено серверов: %1$d</string>
-    <string name="add_fail">Не удалось ничего прочитать из введённого</string>
-    <string name="add_loading">Загрузка…</string>
-    <string name="local_provider">Мои сервера</string>
     <string name="empty_servers">Здесь пока пусто</string>
-    <string name="n_servers">Серверов: %1$d</string>
-    <string name="delete_server">Удалить сервер</string>
 
     <string name="settings_title">Настройки</string>
-    <string name="settings_language">Язык</string>
-    <string name="lang_system">Системный</string>
-    <string name="lang_ru">Русский</string>
-    <string name="lang_en">English</string>
     <string name="settings_split">Раздельное туннелирование</string>
-    <string name="split_off">Все приложения идут через VPN</string>
-    <string name="split_bypass">Выбранные приложения идут мимо VPN</string>
-    <string name="split_only">Через VPN идут только выбранные приложения</string>
     <string name="split_pick_apps">Выбрать приложения</string>
     <string name="split_search">Поиск приложений</string>
     <string name="split_note">Изменения применятся при следующем подключении.</string>
-    <string name="settings_test_url">Адрес для проверки задержки</string>
-    <string name="settings_about">О приложении</string>
-    <string name="about_text">nexus.net %1$s\nЯдро Xray %2$s</string>
     <string name="back">Назад</string>
 
     <string name="speed_label">Скорость</string>
@@ -81,13 +40,6 @@
     <string name="speed_need_connect">Сначала подключитесь, чтобы измерить скорость</string>
     <string name="speed_failed">Не удалось измерить скорость</string>
     <string name="choose_server">Выбрать сервер</string>
-    <string name="settings_font_size">Размер шрифта</string>
-    <string name="font_size_small">Мелкий (85%)</string>
-    <string name="font_size_normal">Стандартный (100%)</string>
-    <string name="font_size_medium">Увеличенный (115%)</string>
-    <string name="font_size_large">Крупный (130%)</string>
-    <string name="font_preview_sample">Пример: nexus.net VPN безопасное подключение</string>
-    <string name="error_only_nexus_sub">Разрешены только подписки NEXUS.net (chad.nexusnet.click)</string>
     <string name="links_title">Ссылки</string>
     <string name="link_bot">Бот</string>
     <string name="link_site">Сайт</string>
@@ -96,8 +48,6 @@
 
     <!-- In-app updates -->
     <string name="update_dialog_title">Доступно обновление</string>
-    <string name="update_new_version">Новая версия: %1$s</string>
-    <string name="update_current_version">Текущая версия: %1$s</string>
     <string name="update_changelog_title">Что нового:</string>
     <string name="update_no_changelog">Улучшения стабильности и исправления ошибок.</string>
     <string name="update_btn_update">Обновить</string>
@@ -110,16 +60,11 @@
     <string name="update_permission_required">Требуется разрешение на установку приложений из этого источника.</string>
     <string name="update_btn_grant_permission">Разрешить в настройках</string>
     <string name="update_permission_pre_hint">Перед скачиванием обновления разрешите установку приложений в настройках, чтобы установка не сбросилась.</string>
-    <string name="settings_updates_title">Обновления</string>
-    <string name="settings_check_updates">Проверить обновления</string>
     <string name="settings_auto_check">Автопроверка при запуске</string>
-    <string name="update_checking">Проверка обновлений…</string>
     <string name="update_already_latest">У вас установлена последняя версия (%1$s)</string>
     <string name="update_check_failed">Ошибка проверки обновлений: %1$s</string>
-    <string name="update_repo_label">GitHub: %1$s</string>
 
     <!-- Telegram Auth and RemnaWave Sync -->
-    <string name="tg_auth_banner_title">Синхронизация с Telegram</string>
     <string name="tg_auth_banner_subtitle">Войдите через @NEXUSnet_robot для автоматической загрузки подписки</string>
     <string name="tg_auth_btn_login">Войти через Telegram</string>
     <string name="tg_auth_dialog_title">Вход через Telegram</string>
@@ -128,13 +73,8 @@
     <string name="tg_auth_btn_open_bot">Открыть Telegram бота</string>
     <string name="tg_auth_success">Добро пожаловать, %1$s!</string>
     <string name="tg_auth_no_subscription">Подписка не найдена. Оформите её в боте или на сайте</string>
-    <string name="tg_auth_account_title">Данные о пользователе и подписке</string>
-    <string name="tg_auth_status_active">Подписка: Активна</string>
-    <string name="tg_auth_status_inactive">Подписка: Не активна / Истекла</string>
-    <string name="tg_auth_btn_sync">Обновить подписку</string>
     <string name="tg_auth_btn_sync_cooldown">Подождите %1$d с</string>
     <string name="tg_sync_cooldown">Подождите %1$d сек. перед следующим обновлением</string>
-    <string name="tg_auth_btn_logout">Выйти из аккаунта</string>
     <string name="device_session_revoked">Устройство отвязано от аккаунта</string>
     <string name="logout_confirm_title">Выход из аккаунта</string>
     <string name="logout_confirm_msg_prefix">Вы точно хотите выйти из аккаунта</string>
@@ -149,88 +89,46 @@
     <string name="sub_expiry_warning_desc">Осталось: %1$d дн.</string>
     <string name="sub_expiry_warning_today">Истекает сегодня!</string>
     <string name="sub_expiry_warning_expired">Срок действия подписки истёк!</string>
-    <string name="sub_expiry_renew">Продлить в боте</string>
     <string name="sub_expiry_renew_short">Продлить</string>
-    <string name="sub_expiry_test_badge">(Тест)</string>
     <string name="tg_auth_logged_out">Вы вышли из Telegram аккаунта</string>
-    <string name="tg_auth_syncing">Синхронизация подписки…</string>
     <string name="tg_sync_success">Подписка обновлена: серверов %1$d</string>
     <string name="tg_no_active_sub">Активная подписка не найдена в боте</string>
     <string name="tg_sync_failed">Ошибка синхронизации: %1$s</string>
-    <string name="error_manual_sub_disabled">Добавление подписок по ссылке отключено. Синхронизируйте подписку через бота @NEXUSnet_robot или добавьте отдельный VLESS-ключ.</string>
-    <string name="mandatory_auth_title">Вход в NEXUS.net</string>
-    <string name="mandatory_auth_subtitle">Для доступа к VPN и серверам авторизуйтесь через официального Telegram-бота @NEXUSnet_robot</string>
-    <string name="mandatory_auth_feature_sub">Автоматическая привязка подписки и серверов</string>
-    <string name="mandatory_auth_feature_security">Защита аккаунта и активных сессий</string>
-    <string name="mandatory_auth_feature_speed">Мгновенное обновление конфигураций</string>
     <string name="tg_auth_bot_url">https://t.me/NEXUSnet_robot</string>
 
     <!-- Auto-select Server -->
     <string name="auto_server_title">Автовыбор</string>
     <string name="auto_server_desc">Минимальная задержка</string>
-    <string name="auto_server_tag">АВТО</string>
     <string name="auto_server_connected">Авто (%1$s)</string>
     <string name="notif_connected_auto">Подключено: Авто (%1$s)</string>
 
     <!-- Quick Settings Tile -->
     <string name="qs_tile_name">nexus.net</string>
-    <string name="qs_tile_connected">Подключено: %1$s</string>
     <string name="qs_tile_disconnected">Отключено</string>
 
     <!-- Auto connect on boot -->
-    <string name="settings_connection_title">Подключение</string>
     <string name="settings_auto_connect_boot">Подключаться при запуске</string>
     <string name="settings_auto_connect_boot_desc">Включать VPN сразу при открытии приложения</string>
 
     <!-- Subscription Renewal & Expiry -->
     <string name="sub_renew_btn">Продлить подписку</string>
-    <string name="sub_open_bot_btn">Открыть в боте</string>
-    <string name="sub_expiring_soon">Истекает через %1$d дн.</string>
     <string name="sub_expired">Подписка истекла</string>
-    <string name="sub_active_until">Активна до %1$s</string>
     <string name="sub_notif_title">nexus.net · Подписка</string>
     <string name="sub_notif_expiring_today">Ваша подписка заканчивается сегодня! Нажмите для продления.</string>
     <string name="sub_notif_expiring_days">Ваша подписка заканчивается через %1$d дн. Нажмите для продления.</string>
-    <string name="sub_banner_renew_1click">Продлить в 1 клик</string>
-    <string name="sub_banner_subtitle">Продлите доступ, чтобы сохранить высокую скорость</string>
-    <string name="sub_banner_days_left">Осталось %1$d дн. подписки</string>
-    <string name="sub_banner_1_day">Остался 1 день подписки</string>
-    <string name="sub_banner_today">Подписка заканчивается сегодня</string>
 
     <!-- Kill Switch & Haptics & Speed Graph & Widget -->
-    <string name="settings_kill_switch">Kill Switch (Блокировка утечек)</string>
-    <string name="settings_kill_switch_desc">Блокировать сетевой доступ без VPN при разрыве туннеля</string>
-    <string name="settings_haptics_title">Тактильный отклик (Вибрация)</string>
     <string name="haptic_off">Выключен</string>
     <string name="haptic_light">Слабый</string>
     <string name="haptic_medium">Средний (по умолчанию)</string>
     <string name="haptic_strong">Сильный</string>
-    <string name="speed_testing_live">Тест скорости в реальном времени…</string>
-    <string name="speed_graph_title">График скорости (Мбит/с)</string>
     <string name="widget_description">Быстрое подключение nexus.net на рабочем столе</string>
 
     <!-- Appearance / Customization -->
-    <string name="settings_appearance_title">Внешний вид</string>
-    <string name="settings_appearance_desc">Цветовая схема и иконка приложения</string>
     <string name="appearance_theme_title">Цветовая схема</string>
     <string name="appearance_icon_title">Иконка приложения</string>
-    <string name="appearance_icon_applied">Иконка приложения обновлена</string>
-    <string name="trial_already_used">Пробный период на этом устройстве уже был использован ранее. Пожалуйста, оформите подписку.</string>
-    <string name="trial_activated_success">Пробный период на 24 часа (15 ГБ) успешно активирован!</string>
     <!-- 3D Globe Mode -->
-    <string name="settings_server_display_title">Отображение серверов</string>
-    <string name="settings_use_3d_globe">Интерактивный 3D-глобус</string>
-    <string name="settings_use_3d_globe_desc">Интерактивная 3D-планета во вкладке «Серверы» (выключите для минималистичного списка)</string>
     <string name="globe_auto_select">Автовыбор</string>
-    <string name="globe_auto_select_desc">Сервер с наименьшим пингом</string>
-    <string name="globe_selected_server">ВЫБРАННЫЙ СЕРВЕР</string>
-    <string name="globe_all_servers_btn">Все серверы</string>
-    <string name="globe_search_hint">Поиск локации, города, протокола&#8230;</string>
-    <string name="globe_filter_all">Все</string>
-    <string name="globe_filter_wl">WL Bypass</string>
-    <string name="globe_filter_standard">Стандартные</string>
-    <string name="globe_wl_badge">WL Bypass - Прямой обход РФ</string>
-    <string name="globe_wl_desc">Локальный маршрут для обхода блокировок и работы с российскими сервисами без отключения защиты</string>
     <string name="globe_ping_test">Тест пинга</string>
     <string name="globe_pinging">Проверка&#8230;</string>
     <string name="globe_all_servers_short">Все серверы</string>
@@ -240,12 +138,10 @@
     <string name="settings_sub_label">Подписка</string>
     <string name="settings_traffic_label">Трафик</string>
     <string name="settings_devices_label">Устройств</string>
-    <string name="settings_devices_max">%1$d макс.</string>
     <string name="settings_section_conn">Настройки подключения</string>
     <string name="settings_conn_params">Параметры соединения</string>
     <string name="settings_section_appearance">Внешний вид и отклик</string>
     <string name="settings_haptics_label">Вибрация</string>
-    <string name="settings_section_links">Ссылки</string>
     <string name="settings_section_about">О приложении</string>
     <string name="about_version">Версия</string>
     <string name="about_core">Ядро Xray</string>
@@ -261,11 +157,8 @@
     <string name="kill_switch_desc_short">Блокировать трафик при обрыве VPN</string>
     <string name="settings_adblock">Блокировка рекламы (AdGuard DNS)</string>
     <string name="settings_adblock_desc">Режет баннеры и трекеры через DNS</string>
-    <string name="session_duration">Длительность сессии</string>
-    <string name="session_traffic">Трафик сессии</string>
     <string name="font_russo_one">Russo One (Фирменный)</string>
     <string name="font_system">Системный шрифт</string>
-    <string name="appearance_font_title">Шрифт приложения</string>
     <string name="wifi_category">WI-FI (домашняя сеть)</string>
     <string name="wl_bypass_category">WL Bypass (мобильная сеть)</string>
     <string name="appearance_style_title">Стиль оформления</string>
@@ -282,13 +175,11 @@
     <string name="custom_bg_dark">Тёмный</string>
     <string name="custom_bg_amoled">AMOLED</string>
     <string name="custom_bg_light">Светлый</string>
-    <string name="custom_bg_white">Белый</string>
     <string name="custom_hue">Оттенок</string>
     <string name="custom_saturation">Насыщенность</string>
     <string name="custom_brightness">Яркость</string>
     <string name="custom_apply">Применить</string>
     <string name="custom_cancel">Отмена</string>
-    <string name="custom_preview_text">Так будет выглядеть тема</string>
     <string name="appearance_amoled_toggle">AMOLED</string>
     <string name="appearance_amoled_sub">Чисто чёрный фон — экономит заряд на OLED-экранах</string>
     <string name="appearance_light_toggle">Светлая тема</string>
@@ -298,6 +189,11 @@
     <string name="particles_sakura">Сакура</string>
     <string name="particles_snow">Снег</string>
     <string name="particles_ash">Пепел</string>
+    <string name="particles_rain">Дождь</string>
+    <string name="particles_meteor">Звездопад</string>
+    <string name="particles_maple">Клён</string>
+    <string name="particles_meadow">Пух</string>
+    <string name="particles_prism">Стекло</string>
     <string name="settings_export">Экспорт</string>
     <string name="settings_import">Импорт</string>
     <string name="settings_export_done">Настройки сохранены в файл</string>
@@ -306,7 +202,6 @@
     <string name="settings_import_failed">Это не файл настроек NEXUS.net</string>
     <string name="settings_transfer_hint">Перенос всех настроек на другой телефон одним файлом</string>
     <string name="kill_switch_blocking">Kill switch: интернет заблокирован до переподключения</string>
-    <string name="kill_switch_system_link">Максимальная защита: включите «Постоянная VPN» и «Блокировать соединения без VPN» в настройках Android →</string>
     <string name="device_unlinked">Устройство отвязано от аккаунта</string>
     <string name="login_fill_all">Заполните все поля</string>
     <string name="login_wrong">Неверный логин или пароль</string>
@@ -321,11 +216,6 @@
     <string name="sub_days_left">Осталось: %1$d дн.</string>
     <string name="login_via_site">Войти через сайт</string>
     <string name="open_site">Открыть сайт</string>
-    <string name="login_via_site_title">Вход через сайт</string>
-    <string name="login_cabinet">Личный кабинет %1$s</string>
-    <string name="login_field_user">Логин или Telegram</string>
-    <string name="login_field_password">Пароль</string>
-    <string name="login_submit">Войти</string>
     <string name="tg_auth_preparing">Подготовка защищённой сессии входа…</string>
     <string name="tg_auth_confirmed_btn">Я подтвердил в боте</string>
     <string name="tg_auth_success_title">Успешный вход!</string>
@@ -334,10 +224,10 @@
     <string name="tg_auth_great">Отлично</string>
     <string name="close">Закрыть</string>
     <string name="retry">Повторить</string>
+    <string name="settings_auto_net">Автовыбор по сети</string>
+    <string name="settings_auto_net_desc">На мобильном интернете сначала серверы с обходом белых списков, на Wi-Fi обычные</string>
     <string name="settings_ru_apps">Российские приложения без VPN</string>
     <string name="settings_ru_apps_desc">Банки, Госуслуги, VK и маркетплейсы работают напрямую. Найдено: %1$d</string>
-    <string name="settings_auto_network">Автовыбор по типу сети</string>
-    <string name="settings_auto_network_desc">Дома на Wi-Fi — обычные серверы, на мобильном интернете — обход белых списков. Переключается само при смене сети.</string>
     <string name="update_emergency_title">Аварийное обновление</string>
     <string name="update_emergency_text">Эта версия скоро перестанет работать с нашими серверами. Подключитесь к VPN — сразу откроется Telegram-канал с новым APK. Скачайте и установите его оттуда.</string>
     <string name="update_emergency_connect">Подключиться и открыть канал</string>
@@ -345,7 +235,6 @@
     <string name="update_emergency_open">Открыть канал с APK</string>
     <string name="update_emergency_later">Позже</string>
     <string name="appearance_stars_toggle">Звёзды</string>
-    <string name="appearance_stars_sub">Мерцающие звёзды и падающая звезда на фоне</string>
     <string name="update_downloading_patch">Загрузка патча…</string>
     <string name="update_assembling">Собираю обновление…</string>
     <string name="update_patch_size">патч %1$s вместо %2$s</string>
@@ -367,7 +256,6 @@
     <string name="sandbox_nav_compact_sub">Только иконки, подпись всплывает при нажатии</string>
     <string name="sandbox_shape_title">Форма кнопки</string>
     <string name="sandbox_shape_fluent">Во Fluent кнопка всегда классическая круглая</string>
-    <string name="sandbox_shape_drop">Жидкая капля</string>
     <string name="sandbox_effect_title">Эффект нажатия</string>
     <string name="sandbox_effect_m3">Всплеск фигур Material в цветах темы</string>
     <string name="sandbox_effect_glass">Стеклянная волна по всему экрану</string>
@@ -390,7 +278,6 @@
     <string name="onb_create">Создать на сайте</string>
     <string name="onb_err_login">Введите логин</string>
     <string name="onb_err_pass">Введите пароль</string>
-    <string name="onb_continue">Продолжить</string>
     <string name="onb_back">Назад</string>
     <string name="onb_show_pass">Показать пароль</string>
     <string name="acct_logout_short">Выйти</string>
@@ -428,6 +315,7 @@
     <string name="bug_close">Закрыть</string>
     <string name="bug_sent">Отчёт отправлен. Поддержка ответит в боте.</string>
     <string name="bug_send_failed">Не получилось отправить. Нажмите «Скопировать» и отправьте в @NEXUS_net_support.</string>
+    <string name="bug_open_app">Открыть приложение</string>
     <string name="bug_copied">Отчёт скопирован</string>
     <string name="photo_bg_title">Своё фото</string>
     <string name="photo_bg_sub">На фоне всего приложения, с размытием</string>
@@ -443,4 +331,27 @@
     <string name="btn_size_small_sub">Серверы сверху, переключатель подключения внизу</string>
     <string name="btn_size_normal_sub">Большая кнопка подключения в центре экрана</string>
     <string name="bug_cooldown">Отчёт уже отправлен недавно. Следующий — через %1$d мин.</string>
+    <string name="style_nexus">NEXUS</string>
+    <string name="style_nexus_sub">Наш стиль: живая капля в плетёном кольце, волна на фоне</string>
+    <string name="sandbox_effect_nexus">Кольцо вздрагивает, по волне идёт всплеск</string>
+    <string name="sandbox_shape_nexus">В стиле NEXUS кнопка всегда капля</string>
+    <string name="nexus_bg_title">Рисунок на фоне</string>
+    <string name="nexus_bg_wave">Волна</string>
+    <string name="nexus_bg_grid">Пульсирующая сетка</string>
+    <string name="nexus_auto">Авто</string>
+    <string name="nexus_server">Сервер</string>
+    <string name="nexus_ping_now">Проверить пинг</string>
+    <string name="nexus_speed_now">Замерить скорость</string>
+    <string name="nexus_turn_on">Подключить</string>
+    <string name="nexus_turn_off">Отключить</string>
+    <string name="globe_home_auto">Самый быстрый сервер</string>
+    <string name="globe_home_quick">Самый быстрый</string>
+    <string name="globe_home_wl">WL Bypass</string>
+    <string name="globe_home_picked">Выбран вручную</string>
+    <string name="globe_sheet_more">Развернуть список</string>
+    <string name="globe_sheet_less">Свернуть список</string>
+    <string name="btn_size_globe_sub">Планета с серверами и спутник, который ищет самый быстрый</string>
+    <string name="btn_size_orbit">Орбита</string>
+    <string name="globe_scan">Сравниваю пинг: %1$d из %2$d</string>
+    <string name="sandbox_effect_globe">При подключении по планете расходится волна света</string>
 </resources>

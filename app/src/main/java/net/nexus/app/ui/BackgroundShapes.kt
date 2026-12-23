@@ -46,7 +46,7 @@ fun BackgroundShapes(count: Int, colors: List<Color>, modifier: Modifier = Modif
     var t by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         if (MotionPrefs.reduced) return@LaunchedEffect
-        val start = System.nanoTime()
+        val start = androidx.compose.runtime.withFrameNanos { it } // the frames' own clock, so t never goes below zero
         while (true) {
             // withFrameNanos suspends while nothing is drawn (app in the background, screen off),
             // the old plain delay loop kept waking the CPU 30 times a second forever

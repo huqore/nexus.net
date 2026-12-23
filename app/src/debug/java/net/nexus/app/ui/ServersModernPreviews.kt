@@ -29,7 +29,7 @@ private fun s(name: String, ping: Int) = Server(
 /** Servers tab pieces in edge states: long and >1 s pings, a ping being measured, LTE chips, odd last tile. */
 @Composable
 private fun ServersShowcase(style: DesignStyle, theme: AppTheme, fontScale: Float = 1f) {
-    NexusTheme(fontScale = fontScale, appTheme = theme, designStyle = style) {
+    NexusTheme(appTheme = theme, designStyle = style) {
         val played = remember { HashSet<String>() }
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,11 +68,11 @@ private fun ServersShowcase(style: DesignStyle, theme: AppTheme, fontScale: Floa
 
 @Preview(name = "Servers M3 black", widthDp = 412, heightDp = 860)
 @Composable
-fun PreviewServersM3Black() = ServersShowcase(DesignStyle.MATERIAL3, AppTheme.BLACK_SCREEN)
+fun PreviewServersM3Black() = ServersShowcase(DesignStyle.MATERIAL3, AppTheme.WHITE_SCREEN)
 
 @Preview(name = "Servers M3 black font 1.3", widthDp = 412, heightDp = 960)
 @Composable
-fun PreviewServersM3BlackBigFont() = ServersShowcase(DesignStyle.MATERIAL3, AppTheme.BLACK_SCREEN, fontScale = 1.3f)
+fun PreviewServersM3BlackBigFont() = ServersShowcase(DesignStyle.MATERIAL3, AppTheme.WHITE_SCREEN, fontScale = 1.3f)
 
 @Preview(name = "Servers M3 base", widthDp = 412, heightDp = 860)
 @Composable
@@ -91,7 +91,7 @@ private fun LteShowcase(
     val locale = LocalConfiguration.current.locales[0]
     val previous = remember(locale) { Locale.getDefault().also { Locale.setDefault(locale) } }
     DisposableEffect(locale) { onDispose { Locale.setDefault(previous) } }
-    NexusTheme(fontScale = scale, appTheme = theme, designStyle = style) {
+    NexusTheme(appTheme = theme, designStyle = style) {
         val servers = remember(category) {
             listOf(s("🇩🇪 LTE #1 | WL bypass", -1), s("🇫🇮 LTE #2 | WL bypass", 1234), s("🇳🇱 LTE #3 | WL bypass", 114))
                 .filter { category.accepts(it, wl = true) }
@@ -128,7 +128,7 @@ private fun LteShowcase(
 @Composable fun PreviewLteM3() = LteShowcase(DesignStyle.MATERIAL3)
 
 @Preview(widthDp = 412, heightDp = 420, locale = "ru")
-@Composable fun PreviewLteBlackLarge() = LteShowcase(DesignStyle.MATERIAL3, AppTheme.BLACK_SCREEN, 1.3f)
+@Composable fun PreviewLteBlackLarge() = LteShowcase(DesignStyle.MATERIAL3, AppTheme.WHITE_SCREEN, 1.3f)
 
 @Preview(widthDp = 400, heightDp = 380, locale = "ru")
 @Composable fun PreviewLteGlass() = LteShowcase(DesignStyle.LIQUID_GLASS)
@@ -140,7 +140,7 @@ private fun LteShowcase(
 @Composable fun PreviewAiLteM3() = LteShowcase(DesignStyle.MATERIAL3, category = ServerCategory.AI)
 
 @Preview(widthDp = 412, heightDp = 280, locale = "ru")
-@Composable fun PreviewAiLteLarge() = LteShowcase(DesignStyle.MATERIAL3, AppTheme.BLACK_SCREEN, 1.3f, ServerCategory.AI)
+@Composable fun PreviewAiLteLarge() = LteShowcase(DesignStyle.MATERIAL3, AppTheme.WHITE_SCREEN, 1.3f, ServerCategory.AI)
 
 @Preview(widthDp = 400, heightDp = 300, locale = "ru")
 @Composable fun PreviewAiLteGlass() = LteShowcase(DesignStyle.LIQUID_GLASS, category = ServerCategory.AI)

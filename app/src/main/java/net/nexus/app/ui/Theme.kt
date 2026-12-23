@@ -1,12 +1,14 @@
 package net.nexus.app.ui
 
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -157,8 +159,6 @@ fun hueDistance(a: Color, b: Color): Float {
     return if (d > 180f) 360f - d else d
 }
 
-fun extractDynamicWallpaperPalette(context: Context): NexusColorPalette = paletteFromSeed(wallpaperSeed(context))
-
 fun paletteFromSeed(s: WallpaperSeed?): NexusColorPalette {
     val c = s?.primary ?: return HomeScreenFallbackColors
     val second = s.secondary
@@ -204,10 +204,10 @@ fun rememberWallpaperGeneration(context: Context): Int {
     var gen by remember { mutableStateOf(0) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
         androidx.compose.runtime.DisposableEffect(context) {
-            val wm = WallpaperManager.getInstance(context)
+            val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
             val listener = WallpaperManager.OnColorsChangedListener { _, _ -> gen++ }
-            runCatching { wm.addOnColorsChangedListener(listener, android.os.Handler(android.os.Looper.getMainLooper())) }
-            onDispose { runCatching { wm.removeOnColorsChangedListener(listener) } }
+            runCatching { wm?.addOnColorsChangedListener(listener, android.os.Handler(android.os.Looper.getMainLooper())) }
+            onDispose { runCatching { wm?.removeOnColorsChangedListener(listener) } }
         }
     }
     return gen
@@ -324,29 +324,6 @@ val RedScreenThemeColors = NexusColorPalette(
     sheetBg = Color(0xFD170808),
 )
 
-/** Graphite accent on black: dark grey buttons with white ink (see md3TonesFor, black accent). */
-val BlackScreenThemeColors = NexusColorPalette(
-    bg = Color(0xFF050505),
-    card = Color(0xFF0F0F10),
-    cardBorder = Color(0xFF26262A),
-    chip = Color(0xFF18181B),
-    iconBtn = Color(0xFF18181B),
-    accent = Color(0xFF66666E),       // graphite: dark enough to read as "black", light enough for text/icons
-    accentDim = Color(0xFF1F1F23),
-    accentLight = Color(0xFF3A3A40),
-    text = Color(0xFFF4F4F5),
-    muted = Color(0xFF8E8E96),
-    muted2 = Color(0xFFD4D4D8),
-    yellow = Color(0xFFE5C14A),
-    green = Color(0xFF3DDC97),
-    red = Color(0xFFFF5C6C),
-    purple = Color(0xFFA1A1AA),
-    btnGradTop = Color(0xFF1E1E22),
-    btnGradBottom = Color(0xFF09090B),
-    sheetBg = Color(0xFD0B0B0C),
-)
-
-
 val PinkScreenThemeColors = NexusColorPalette(
     bg = Color(0xFF140812),
     card = Color(0xFF220E1E),
@@ -452,40 +429,77 @@ val RgbBaseThemeColors = NexusColorPalette(
     sheetBg = Color(0xFD0F0F16),
 )
 
-@Composable
-fun rememberRgbPalette(): NexusColorPalette {
-    val transition = rememberInfiniteTransition(label = "rgbWave")
-    val hue by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rgbHue"
-    )
+/** Wet asphalt and a grey sky: the only cold theme without a bright blue. */
+val RainThemeColors = NexusColorPalette(
+    bg = Color(0xFF090C0E), card = Color(0xFF12181B), cardBorder = Color(0xFF26323A), chip = Color(0xFF1B242A), iconBtn = Color(0xFF1B242A),
+    accent = Color(0xFF7D9BAA), accentDim = Color(0xFF223038), accentLight = Color(0xFFB4CBD6),
+    text = Color(0xFFF2F7F9), muted = Color(0xFF84959E), muted2 = Color(0xFFD3DFE5),
+    yellow = Color(0xFFFFC83D), green = Color(0xFF4ADE80), red = Color(0xFFFF5C5C), purple = Color(0xFFB4CBD6),
+    btnGradTop = Color(0xFF202B31), btnGradBottom = Color(0xFF0B0F12), sheetBg = Color(0xFD0C1114),
+)
 
-    val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.95f, 1.0f)))
-    val accentLight = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 35f) % 360f, 0.70f, 1.0f)))
-    val accentDim = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 0.90f, 0.35f)))
-    val cardBorder = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 180f) % 360f, 0.75f, 0.55f))).copy(alpha = 0.55f)
+/** Night sky, deep indigo. */
+val MeteorThemeColors = NexusColorPalette(
+    bg = Color(0xFF070915), card = Color(0xFF10132A), cardBorder = Color(0xFF262B55), chip = Color(0xFF191D3E), iconBtn = Color(0xFF191D3E),
+    accent = Color(0xFF6B78F5), accentDim = Color(0xFF1E2459), accentLight = Color(0xFFAAB2FF),
+    text = Color(0xFFF3F4FF), muted = Color(0xFF8589B0), muted2 = Color(0xFFD5D8FA),
+    yellow = Color(0xFFFFC83D), green = Color(0xFF4ADE80), red = Color(0xFFFF5C5C), purple = Color(0xFFAAB2FF),
+    btnGradTop = Color(0xFF1D2248), btnGradBottom = Color(0xFF0A0C1C), sheetBg = Color(0xFD0A0C1C),
+)
 
-    return RgbBaseThemeColors.copy(
-        accent = accent,
-        accentLight = accentLight,
-        accentDim = accentDim,
-        cardBorder = cardBorder,
-        purple = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 60f) % 360f, 0.9f, 1f))),
-        green = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 120f) % 360f, 0.9f, 1f))),
-        yellow = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 180f) % 360f, 0.9f, 1f))),
-        red = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 240f) % 360f, 0.9f, 1f)))
-    )
-}
+/** Dry leaves: brown and bronze, the bright spots are the leaves themselves. */
+val MapleThemeColors = NexusColorPalette(
+    bg = Color(0xFF0F0A07), card = Color(0xFF1B130E), cardBorder = Color(0xFF3A2B20), chip = Color(0xFF281C15), iconBtn = Color(0xFF281C15),
+    accent = Color(0xFFC08A5A), accentDim = Color(0xFF3E2A1B), accentLight = Color(0xFFE2BC94),
+    text = Color(0xFFFBF4EC), muted = Color(0xFFA08D7C), muted2 = Color(0xFFE9DACB),
+    yellow = Color(0xFFFFC83D), green = Color(0xFF4ADE80), red = Color(0xFFFF5C5C), purple = Color(0xFFE2BC94),
+    btnGradTop = Color(0xFF30221A), btnGradBottom = Color(0xFF130D09), sheetBg = Color(0xFD130D09),
+)
+
+/** A meadow at dusk: olive and straw. */
+val MeadowThemeColors = NexusColorPalette(
+    bg = Color(0xFF0A0C06), card = Color(0xFF14180D), cardBorder = Color(0xFF2D3520), chip = Color(0xFF1F2515), iconBtn = Color(0xFF1F2515),
+    accent = Color(0xFFA5BC62), accentDim = Color(0xFF2C3818), accentLight = Color(0xFFCFE09A),
+    text = Color(0xFFF7F9EE), muted = Color(0xFF909A7C), muted2 = Color(0xFFE0E7CC),
+    yellow = Color(0xFFFFC83D), green = Color(0xFF4ADE80), red = Color(0xFFFF5C5C), purple = Color(0xFFCFE09A),
+    btnGradTop = Color(0xFF262E19), btnGradBottom = Color(0xFF0D1008), sheetBg = Color(0xFD0D1008),
+)
+
+/** Black room, clear glass: the colour comes from the light in it (NX.prism). */
+val PrismThemeColors = NexusColorPalette(
+    bg = Color(0xFF060608), card = Color(0xFF141519), cardBorder = Color(0xFF2E3038), chip = Color(0xFF1E1F25), iconBtn = Color(0xFF1E1F25),
+    accent = Color(0xFFB9BDD6), accentDim = Color(0xFF2A2C36), accentLight = Color(0xFFE2E4EC),
+    text = Color(0xFFF6F6F8), muted = Color(0xFF8D8F9A), muted2 = Color(0xFFDCDDE4),
+    yellow = Color(0xFFFFC83D), green = Color(0xFF4ADE80), red = Color(0xFFFF5C5C), purple = Color(0xFFE2E4EC),
+    btnGradTop = Color(0xFF2A2C36), btnGradBottom = Color(0xFF0C0D10), sheetBg = Color(0xFD0B0B0E),
+)
+
+/** Glowing coals under cold ash; the flakes themselves fall on the home screen (AshEmbersOverlay). */
+val AshThemeColors = NexusColorPalette(
+    bg = Color(0xFF0E0A08),
+    card = Color(0xFF1A1310),
+    cardBorder = Color(0xFF3A2A20),
+    chip = Color(0xFF271C16),
+    iconBtn = Color(0xFF271C16),
+    accent = Color(0xFFFF7A1A),
+    accentDim = Color(0xFF4A230C),
+    accentLight = Color(0xFFFFC79A),
+    text = Color(0xFFFFF6EF),
+    muted = Color(0xFFA8917F),
+    muted2 = Color(0xFFF0DACA),
+    yellow = Color(0xFFFFC83D),
+    green = Color(0xFF4ADE80),
+    red = Color(0xFFFF4B3E),
+    purple = Color(0xFFFF9B54),
+    btnGradTop = Color(0xFF33231A),
+    btnGradBottom = Color(0xFF140D09),
+    sheetBg = Color(0xFD120C09),
+)
 
 @Composable
 fun rememberSecretRgbPalette(): NexusColorPalette {
     val transition = rememberInfiniteTransition(label = "secretRgbWave")
-    val hue by transition.animateFloat(
+    val turn = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -494,6 +508,7 @@ fun rememberSecretRgbPalette(): NexusColorPalette {
         ),
         label = "secretRgbHue"
     )
+    val hue by remember { derivedStateOf { (turn.value / 15f).toInt() * 15f } }
 
     val accent = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1.0f, 1.0f)))
     val accentLight = Color(android.graphics.Color.HSVToColor(floatArrayOf((hue + 45f) % 360f, 0.85f, 1.0f)))
@@ -585,10 +600,14 @@ fun AppTheme.palette(): NexusColorPalette = when (this) {
     AppTheme.HOME_SCREEN -> HomeScreenFallbackColors
     AppTheme.PINK_SCREEN -> PinkScreenThemeColors
     AppTheme.YELLOW_SCREEN -> YellowScreenThemeColors
-    AppTheme.BLACK_SCREEN -> BlackScreenThemeColors
     AppTheme.SAKURA -> SakuraBaseThemeColors
     AppTheme.WINTER -> WinterBaseThemeColors
-    AppTheme.RGB -> RgbBaseThemeColors
+    AppTheme.ASH -> AshThemeColors
+    AppTheme.RAIN -> RainThemeColors
+    AppTheme.METEOR -> MeteorThemeColors
+    AppTheme.PRISM -> PrismThemeColors
+    AppTheme.MAPLE -> MapleThemeColors
+    AppTheme.MEADOW -> MeadowThemeColors
     AppTheme.SECRET_RGB -> RgbBaseThemeColors
     AppTheme.CUSTOM -> customPalette(CustomThemeColors.accent, CustomThemeColors.bg)
 }
@@ -597,7 +616,6 @@ fun AppTheme.palette(): NexusColorPalette = when (this) {
 fun rememberThemePalette(theme: AppTheme, context: Context): NexusColorPalette {
     return when (theme) {
         AppTheme.HOME_SCREEN -> rememberDynamicPalette(context)
-        AppTheme.RGB -> rememberRgbPalette()
         AppTheme.SECRET_RGB -> rememberSecretRgbPalette()
         AppTheme.CUSTOM -> {
             val a = CustomThemeColors.accent
@@ -615,10 +633,19 @@ object NX {
     /** Visual language (Fluent / Material 3 / Liquid Glass) layered on top of the colour theme. */
     var style by mutableStateOf(DesignStyle.MATERIAL3)
 
+    /** The NEXUS style: [style] is then MATERIAL3 (its base), this adds the NEXUS home, dock, background and tones. */
+    var nexus by mutableStateOf(false)
+
+    /** Page titles: Unbounded in the NEXUS style, the text font elsewhere. */
+    val titleFont: FontFamily get() = if (nexus) UnboundedFamily else RussoOneFamily
+
     /** MD3 tonal roles for the current palette; recomputed only when the palette changes. */
     private var tonesFor: NexusColorPalette? = null
     private var tonesVivid = false
+    private var tonesNexus = false
     private var tonesCache: Md3Tones? = null
+    /** The Prism theme: the wave and the ring shimmer with the colours of the rainbow. */
+    var prism by mutableStateOf(false)
     /** Custom theme: keep the picked accent's saturation in the M3 tones (see md3TonesFor). */
     var vividAccent by mutableStateOf(false)
     /** Set by NexusTheme for Material You (wallpaper dynamic colour); null = derive from palette. */
@@ -629,8 +656,10 @@ object NX {
             md3Override?.let { return it }
             val p = palette
             val vivid = vividAccent
-            if (tonesFor !== p || tonesVivid != vivid || tonesCache == null) {
-                tonesCache = md3TonesFor(p, vivid)
+            val nx = nexus
+            if (tonesFor !== p || tonesVivid != vivid || tonesNexus != nx || tonesCache == null) {
+                tonesCache = md3TonesFor(p, vivid).let { if (nx) it.nexus() else it }
+                tonesNexus = nx
                 tonesFor = p
                 tonesVivid = vivid
             }
@@ -640,27 +669,27 @@ object NX {
     val isLightTheme: Boolean get() = palette.bg.luminance() > 0.5f
 
     val bg: Color get() = when (style) {
-        DesignStyle.MATERIAL3 -> md3.surface
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surface
         else -> palette.bg
     }
     val card: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.card
-        DesignStyle.MATERIAL3 -> md3.surfaceContainerLow
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surfaceContainerLow
         DesignStyle.LIQUID_GLASS -> Glass.fill(isLightTheme, 0)
     }
     val cardBorder: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.cardBorder
-        DesignStyle.MATERIAL3 -> md3.outlineVariant
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.outlineVariant
         DesignStyle.LIQUID_GLASS -> Ios.separator
     }
     val chip: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.chip
-        DesignStyle.MATERIAL3 -> md3.surfaceContainerHigh
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surfaceContainerHigh
         DesignStyle.LIQUID_GLASS -> Ios.fill
     }
     val iconBtn: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.iconBtn
-        DesignStyle.MATERIAL3 -> md3.surfaceContainerHighest
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surfaceContainerHighest
         DesignStyle.LIQUID_GLASS -> Glass.fill(isLightTheme, 2)
     }
     val accent: Color get() = if (style == DesignStyle.MATERIAL3) md3.primary else palette.accent
@@ -668,12 +697,12 @@ object NX {
     /** Fill/outline of a selected list item (server row, option) in the current style. */
     val selectedFill: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.accentDim
-        DesignStyle.MATERIAL3 -> md3.secondaryContainer
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.secondaryContainer
         DesignStyle.LIQUID_GLASS -> Ios.fillStrong
     }
     val selectedBorder: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.accent.copy(alpha = 0.45f)
-        DesignStyle.MATERIAL3 -> Color.Transparent
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> Color.Transparent
         DesignStyle.LIQUID_GLASS -> Color.Transparent
     }
     /** Content on an accent-filled control (M3: onPrimary; other styles: white as before). */
@@ -699,17 +728,17 @@ object NX {
     val purple: Color get() = palette.purple
     val btnGradTop: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.btnGradTop
-        DesignStyle.MATERIAL3 -> md3.surfaceContainerHigh
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surfaceContainerHigh
         DesignStyle.LIQUID_GLASS -> Ios.fill
     }
     val btnGradBottom: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.btnGradBottom
-        DesignStyle.MATERIAL3 -> md3.surfaceContainerHigh
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surfaceContainerHigh
         DesignStyle.LIQUID_GLASS -> Ios.fill
     }
     val sheetBg: Color get() = when (style) {
         DesignStyle.FLUENT -> palette.sheetBg
-        DesignStyle.MATERIAL3 -> md3.surfaceContainerLow
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> md3.surfaceContainerLow
         DesignStyle.LIQUID_GLASS -> Ios.cell
     }
 }
@@ -728,6 +757,9 @@ private fun onest(w: Int) = Font(
 val RussoOneFamily = FontFamily(
     onest(400), onest(500), onest(600), onest(700), onest(800), onest(900),
 )
+
+/** Headline font of the NEXUS style: Unbounded (OFL), Latin + Russian letters only. */
+val UnboundedFamily = FontFamily(Font(R.font.unbounded, FontWeight.Normal), Font(R.font.unbounded, FontWeight.Black))
 
 private fun createTypography(fontFamily: FontFamily): Typography {
     val d = Typography()
@@ -752,12 +784,14 @@ private fun createTypography(fontFamily: FontFamily): Typography {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun NexusTheme(
-    fontScale: Float = 0.85f,
     appTheme: AppTheme = AppTheme.BASE,
     appFont: AppFont = AppFont.RUSSO_ONE,
-    designStyle: DesignStyle = DesignStyle.MATERIAL3,
+    designStyle: DesignStyle = DesignStyle.NEXUS,
+    nexusGrid: Boolean = false,
+    nexusBgLevel: Int = 3,
     customAccent: Int = 0xFF8B5CF6.toInt(),
     customBg: Int = 0xFF0A0812.toInt(),
     amoled: Boolean = false,
@@ -774,13 +808,13 @@ fun NexusTheme(
     // meme "slop design": one generic AI-app look over any style and theme (Fluent cards, violet
     // gradients, glow, system sans); the user's real settings stay untouched underneath
     val slop = Memes.slop
-    @Suppress("NAME_SHADOWING") val designStyle = if (slop) DesignStyle.FLUENT else designStyle
+    @Suppress("NAME_SHADOWING") val nexus = !slop && designStyle == DesignStyle.NEXUS
+    @Suppress("NAME_SHADOWING") val designStyle = if (slop) DesignStyle.FLUENT else designStyle.base
     CustomThemeColors.accent = Color(customAccent)
     CustomThemeColors.bg = Color(customBg)
     // Own background photo, drawn below (it does not colour the Home Screen theme: that is the wallpaper's)
     val photo = rememberCustomPhoto(CustomPhoto.BACKGROUND, bgPhotoVer)
     val basePalette = rememberThemePalette(appTheme, ctx)
-    NX.vividAccent = appTheme == AppTheme.CUSTOM
     NX.palette = when {
         slop -> SlopPalette
         lightMode -> remember(basePalette) { lightVariant(basePalette) }
@@ -800,6 +834,7 @@ fun NexusTheme(
         }
     }
     NX.style = designStyle
+    NX.nexus = nexus
     // Material You: with the wallpaper colour theme on Android 12+, use the system dynamic scheme.
     val wallpaperGen = if (appTheme == AppTheme.HOME_SCREEN) rememberWallpaperGeneration(ctx) else 0
     // The system Material You scheme only when it really follows the wallpaper: same hue as the
@@ -817,19 +852,18 @@ fun NexusTheme(
             }
         }.getOrNull()
     } else null
-    NX.vividAccent = NX.vividAccent || (appTheme == AppTheme.HOME_SCREEN && dynamicScheme == null)
+    // Written once: writing false and then true again made every pass schedule the next one, forever
+    NX.prism = appTheme == AppTheme.PRISM
+    NX.vividAccent = appTheme == AppTheme.CUSTOM || (appTheme == AppTheme.HOME_SCREEN && dynamicScheme == null)
     // Light mode -> the light system scheme; AMOLED -> the dark one on pure-black surfaces.
     NX.md3Override = dynamicScheme?.let { cs ->
         val tones = md3TonesFrom(cs, light = lightMode)
-        if (amoled && !lightMode) tones.onAmoledBlack() else tones
+        (if (amoled && !lightMode) tones.onAmoledBlack() else tones).let { if (nexus) it.nexus() else it }
     }
     val density = LocalDensity.current
-    val customDensity = Density(
-        density = density.density,
-        fontScale = density.fontScale * fontScale
-    )
+    // Text size does not follow the system setting (see MainActivity.attachBaseContext)
+    val customDensity = Density(density = density.density, fontScale = 1f)
     // Always the brand font (Russo One); the old "system font" choice is ignored on purpose.
-    @Suppress("UNUSED_VARIABLE") val ignoredFontChoice = appFont
     val activeFontFamily = if (slop) androidx.compose.ui.text.font.FontFamily.SansSerif else RussoOneFamily
     val typography = remember(activeFontFamily) {
         createTypography(activeFontFamily)
@@ -852,13 +886,16 @@ fun NexusTheme(
         )
         MaterialTheme(colorScheme = scheme, typography = typography) {
             CompositionLocalProvider(
+                // NEXUS has its own touch feedback: no Material ripple anywhere, stock components included
+                androidx.compose.foundation.LocalIndication provides if (nexus) NexusIndication else androidx.compose.foundation.LocalIndication.current,
+                androidx.compose.material3.LocalRippleConfiguration provides if (nexus) null else androidx.compose.material3.LocalRippleConfiguration.current,
                 LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = activeFontFamily)
             ) {
                 // ONE stable tree for every style: content() is always called from the same place,
                 // so switching style/theme keeps the current tab and settings sub-screen.
                 val glass = designStyle == DesignStyle.LIQUID_GLASS
                 val haze = remember { dev.chrisbanes.haze.HazeState() }
-                if (glass) GlassLightSensor()
+                if (glass || (nexus && LiquidBackdrop.supported)) GlassLightSensor()
                 CompositionLocalProvider(LocalGlassHaze provides (if (glass) haze else null)) {
                     val flip = remember { androidx.compose.animation.core.Animatable(if (Memes.flipped) 180f else 0f) }
                     androidx.compose.runtime.LaunchedEffect(Memes.flipped) {
@@ -871,20 +908,26 @@ fun NexusTheme(
                         Modifier.fillMaxSize()
                             .graphicsLayer { rotationZ = flip.value }
                             .themeTransitionHost().shockWave()
+                            .then(if (nexus && nexusGrid && nexusBgLevel > 0) Modifier.nexusTaps() else Modifier)
                     ) {
                         // Own photo replaces the style's backdrop (and is what Liquid Glass refracts)
                         if (glass && photo != null) PhotoBackdrop(photo, bgPhotoBlur, bgPhotoDim, Modifier.glassSource(zIndex = 0f).liquidBackgroundSource())
                         else if (glass) GlassBackdrop(Modifier.glassSource(zIndex = 0f).liquidBackgroundSource(), stars = showStars)
+                        // NEXUS: the backdrop is recorded too, the drop on the home screen refracts it
+                        else if (nexus) Box(Modifier.fillMaxSize().liquidBackgroundSource().background(NX.bg)) {
+                            if (photo != null) PhotoBackdrop(photo, bgPhotoBlur, bgPhotoDim)
+                            NexusBackdrop(nexusGrid, if (photo != null) 0 else nexusBgLevel)
+                        }
                         Surface(
-                            color = if (glass) Color.Transparent else NX.bg,
+                            color = if (glass || nexus) Color.Transparent else NX.bg,
                             contentColor = NX.text,
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             Box(Modifier.fillMaxSize()) {
-                                if (!glass && photo != null) PhotoBackdrop(photo, bgPhotoBlur, bgPhotoDim)
+                                if (!glass && !nexus && photo != null) PhotoBackdrop(photo, bgPhotoBlur, bgPhotoDim)
                                 // Liquid Glass has its own backdrop (gradient + stars); shapes go to the others
                                 // M3 gets its drifting shapes, Fluent its own accent bloom
-                                if (photo == null && designStyle == DesignStyle.MATERIAL3) BackgroundShapes(
+                                if (photo == null && !nexus && designStyle == DesignStyle.MATERIAL3) BackgroundShapes(
                                     bgShapes,
                                     listOf(NX.md3.surfaceContainerHigh.copy(alpha = 0.85f), NX.md3.surfaceContainerHighest.copy(alpha = 0.62f)),
                                 )

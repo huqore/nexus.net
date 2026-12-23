@@ -36,13 +36,13 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import net.nexus.app.vpn.VpnStatus
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -84,10 +84,14 @@ enum class DropKind(
     MERCURY("mercury", "Ртуть", "Mercury", 42f, 280f, 0.35f, 0.45f, 8f, 1.6f, 11f, 0.07f, 0.98f, 0.25f),
     JELLY("jelly", "Желе", "Jelly", 8f, 150f, 1.6f, 1.3f, 9f, 1.1f, 30f, 0.24f, 0.72f, 0.75f),
     BUBBLE("bubble", "Пузырь", "Bubble", 16f, 110f, 2.3f, 0.55f, 6f, 2.2f, 24f, 0.18f, 0.5f, 1.35f),
-    HONEY("honey", "Мёд", "Honey", 64f, 70f, 0.55f, 0.85f, 18f, 0.45f, 28f, 0.22f, 0.85f, 0.55f);
+    HONEY("honey", "Мёд", "Honey", 64f, 70f, 0.55f, 0.85f, 18f, 0.45f, 28f, 0.22f, 0.85f, 0.55f),
+    /** The NEXUS style's button: stretchier, no bumps, tinted glass (uNexus in the shader). Not in the picker. */
+    NEXUS("nexus", "NEXUS", "NEXUS", 14f, 170f, 1.15f, 0f, 14f, 1f, 25f, 0.18f, 0.79f, 0.75f);
 
     companion object {
-        fun fromId(id: String?): DropKind = entries.firstOrNull { it.id == id } ?: DROP
+        /** Kinds offered for the Liquid Glass button. */
+        val picks: List<DropKind> = entries.filter { it != NEXUS }
+        fun fromId(id: String?): DropKind = picks.firstOrNull { it.id == id } ?: DROP
     }
 }
 
@@ -107,7 +111,7 @@ internal fun dropPulse(a: Float): Float {
 }
 
 private class DropPhysics {
-    val scale = Spring(1f); val glow = Spring(0f); val cookie = Spring(0f); val on = Spring(0f)
+    val scale = Spring(1f); val glow = Spring(0f); val cookie = Spring(0f); val on = Spring(0f); val load = Spring(0f)
     val stretch = Spring(0f); val ox = Spring(0f); val oy = Spring(0f); val tx = Spring(0f); val ty = Spring(0f)
     // shaking the phone: the liquid lags behind and sways back a few times (underdamped, small)
     val shx = Spring(0f); val shy = Spring(0f)
@@ -122,7 +126,7 @@ private class DropPhysics {
         val k = kind.stiffness; val z = kind.damping
         scale.step(k * 1.2f, z, dt); glow.step(60f, 14f, dt)
         stretch.step(k * 0.8f, z, dt); ox.step(k * 0.7f, z, dt); oy.step(k * 0.7f, z, dt)
-        cookie.step(60f, 10f, dt); on.step(30f, 11f, dt)
+        cookie.step(60f, 10f, dt); on.step(30f, 11f, dt); load.step(60f, 14f, dt)
         tx.step(30f, 10f, dt); ty.step(30f, 10f, dt)
         shx.step(110f, 5f, dt); shy.step(110f, 5f, dt)
         val pa = t - pulseAt
@@ -131,7 +135,7 @@ private class DropPhysics {
 
     /** Something is visibly moving beyond the slow idle flow: draw every frame. */
     fun busy(): Boolean = t - pulseAt < 0.7f ||
-        listOf(scale, glow, cookie, on, stretch, ox, oy, shx, shy).any { abs(it.v) > 0.002f || abs(it.to - it.x) > 0.002f }
+        load.to > 0f || listOf(scale, glow, cookie, on, load, stretch, ox, oy, shx, shy).any { abs(it.v) > 0.002f || abs(it.to - it.x) > 0.002f }
 }
 
 @Composable
@@ -142,8 +146,14 @@ fun LiquidDropButton(
     pressEffect: Boolean = true,
     kind: DropKind = DropKind.DROP,
     source: BackdropHolder = LiquidBackdrop.background,
+    /** NEXUS drop: the state colour of its light, the body colour while connected, and where it reports its sway (px). */
+    tone: Color = Color.White,
+    body: Color = Color.White,
+    sway: FloatArray? = null,
+    label: String? = null,
     onClick: () -> Unit,
 ) {
+    val nexus = kind == DropKind.NEXUS
     val connected = status == VpnStatus.CONNECTED
     val wavesOn by rememberUpdatedState(pressEffect)
     val connecting = status == VpnStatus.CONNECTING
@@ -151,6 +161,7 @@ fun LiquidDropButton(
     phys.kind = kind
     phys.cookie.to = if (connected) 1f else if (connecting) 0.6f else 0f
     phys.on.to = if (connected) 1f else 0f
+    phys.load.to = if (connecting) 1f else 0f
     val currentStatus by rememberUpdatedState(status)
     val click by rememberUpdatedState(onClick)
     val shader = remember { DropShader() }
@@ -178,24 +189,27 @@ fun LiquidDropButton(
         onDispose { sm?.unregisterListener(listener) }
     }
 
-    // Physics clock: full rate while something moves, ~30 fps for the slow flow at rest.
+    // Physics clock: full rate while something moves, the common beat for the slow flow at rest.
     // withFrameNanos suspends when nothing is drawn (app in background): no work then.
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
+            // at rest it keeps the common beat with the ring and the wave; every frame while it is played with
+            if (!phys.busy() && !NexusClock.due(now)) continue
             val dt = ((now - last) / 1e9f).coerceIn(0f, 0.05f); last = now
             phys.tx.to = GlassLight.x.coerceIn(-1f, 1f)
             phys.ty.to = (0.6f - GlassLight.y).coerceIn(0f, 0.6f)   // upright phone: liquid settles down
             repeat(4) { phys.step(dt / 4f) }
             if (phys.waveDue && phys.t - phys.pulseAt >= 0.09f) {
                 phys.waveDue = false
-                coordsRef[0]?.takeIf { it.isAttached }?.let { c ->
+                if (phys.kind == DropKind.NEXUS) NexusScene.splash()
+                else coordsRef[0]?.takeIf { it.isAttached }?.let { c ->
                     ShockWave.fire(c.positionInRoot() + Offset(c.size.width / 2f, c.size.height / 2f))
                 }
             }
+            if (sway != null) { sway[0] = phys.ox.x + phys.shx.x; sway[1] = phys.oy.x + phys.shy.x }
             frame = now
-            if (!phys.busy()) delay(33)
         }
     }
 
@@ -203,13 +217,15 @@ fun LiquidDropButton(
     Box(
         Modifier
             .size(buttonSize)
-            .semantics(mergeDescendants = true) { role = Role.Button; onClick { click(); true } }
+            .semantics(mergeDescendants = true) { role = Role.Button; if (label != null) contentDescription = label; onClick { click(); true } }
             .pointerInput(Unit) {
                 val r = (buttonSize.toPx() * 0.42f)
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val c = Offset(size.width / 2f, size.height / 2f)
-                    if ((down.position - c).getDistance() > r * 1.2f) return@awaitEachGesture
+                    // NEXUS: only the drop itself; the ring lets touches through to the grid behind it
+                    if ((down.position - c).getDistance() > r * (if (nexus) 1.04f else 1.2f)) return@awaitEachGesture
+                    down.consume()
                     val t0 = System.currentTimeMillis()
                     var moved = false
                     phys.glow.to = 1f
@@ -239,7 +255,7 @@ fun LiquidDropButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.requiredSize(canvas).onGloballyPositioned { coordsRef[0] = it }) {
+        Canvas(Modifier.requiredSize(canvas).onGloballyPositioned { coordsRef[0] = it }.graphicsLayer()) {
             frame // redraw on every physics tick
             val holder = if (source.layer != null) source else LiquidBackdrop.background
             val src = holder.layer ?: return@Canvas
@@ -250,7 +266,7 @@ fun LiquidDropButton(
                     cx = size.width / 2f + phys.ox.x + phys.tx.x * 6f * dp + phys.shx.x.coerceIn(-8f * dp, 8f * dp),
                     cy = size.height / 2f + phys.oy.x + phys.ty.x * 6f * dp + phys.shy.x.coerceIn(-8f * dp, 8f * dp),
                     r = (buttonSize.toPx() / 2f) * 0.84f, phys = phys, px = dp, light = NX.isLightTheme,
-                    tint = NX.green,
+                    tint = if (nexus) body else NX.green, tone = tone,
                 )
             }.getOrElse { LiquidBackdrop.disabled = true; return@Canvas }
             layer.renderEffect = effect.asComposeRenderEffect()
@@ -261,8 +277,8 @@ fun LiquidDropButton(
         }
         // The icon sits deeper inside: it follows the surface a bit less (parallax)
         Icon(
-            Icons.Filled.PowerSettingsNew, null, tint = iconTint,
-            modifier = Modifier.size(84.dp).graphicsLayer {
+            if (nexus) NexusIcons.Power else Icons.Filled.PowerSettingsNew, null, tint = iconTint,
+            modifier = Modifier.size(if (nexus) buttonSize * .306f else 84.dp).graphicsLayer {
                 frame
                 translationX = (phys.ox.x + phys.shx.x.coerceIn(-8f * density, 8f * density)) * 0.75f + phys.tx.x * 3f * density
                 translationY = (phys.oy.x + phys.shy.x.coerceIn(-8f * density, 8f * density)) * 0.75f + phys.ty.x * 3f * density
@@ -284,12 +300,15 @@ uniform shader content;
 uniform float2 uC;
 uniform float2 uTilt;
 uniform float3 uTint;
-uniform float uR, uT, uCookie, uSpike, uLobes, uSpeed, uIdle, uStretch, uAng, uScale, uOn, uGlow, uRefr, uDisp, uPx, uLightTheme;
+uniform float uR, uT, uCookie, uSpike, uLobes, uSpeed, uIdle, uStretch, uAng, uScale, uOn, uGlow, uRefr, uDisp, uPx, uLightTheme, uNexus, uLoad, uPrism;
+uniform float3 uTone;
 
 float rad(float a) {
   float r = 1.0 + uIdle * (0.014 * sin(2.0 * a + uT * 0.9) + 0.010 * sin(3.0 * a - uT * 0.7)) + uIdle * 0.008 * sin(uT * 1.4);
-  float wave = pow(0.5 + 0.5 * cos(a - uT * uSpeed), 2.2);
-  r += uCookie * uSpike * 0.09 * (0.25 + 0.75 * wave) * (0.5 + 0.5 * cos(uLobes * (a - uT * 0.15)));
+  if (uCookie * uSpike > 0.001) {
+    float wave = pow(0.5 + 0.5 * cos(a - uT * uSpeed), 2.2);
+    r += uCookie * uSpike * 0.09 * (0.25 + 0.75 * wave) * (0.5 + 0.5 * cos(uLobes * (a - uT * 0.15)));
+  }
   float c = cos(a - uAng); float f = max(c, 0.0);
   r += uStretch * (f * f + (c * c - 0.5) * 0.45);
   r += 0.035 * (cos(a) * uTilt.x + sin(a) * uTilt.y);
@@ -300,20 +319,38 @@ float3 bg(float2 q) { half4 c = content.eval(q); return c.a < 0.02 ? float3(0.0)
 
 half4 main(float2 xy) {
   float2 p = xy - uC;
-  float d = sdf(p);
-  float s = sdf(p - float2(-uTilt.x * 6.0 * uPx, 16.0 * uPx));
-  float shadowA = 0.30 * (1.0 - smoothstep(-20.0 * uPx, 34.0 * uPx, s)) * (1.0 - 0.6 * uLightTheme);
+  float len = max(length(p), 0.001);
+  float ang = atan(p.y, p.x);
+  float ra = rad(ang);
+  float d = len - ra;
+  // the shadow only shows outside and on the very edge
+  float shadowA = 0.0;
+  if (d > -1.5) {
+    float s = sdf(p - float2(-uTilt.x * 6.0 * uPx, 16.0 * uPx));
+    shadowA = 0.30 * (1.0 - smoothstep(-20.0 * uPx, 34.0 * uPx, s)) * (1.0 - 0.6 * uLightTheme);
+  }
   if (d > 1.5) return half4(0.0, 0.0, 0.0, half(shadowA));
 
-  float e = 0.75;
-  float2 n = normalize(float2(sdf(p + float2(e, 0.0)) - sdf(p - float2(e, 0.0)), sdf(p + float2(0.0, e)) - sdf(p - float2(0.0, e))));
+  // outward normal of len - rad(angle), from the slope of the outline
+  float slope = (rad(ang + 0.01) - ra) / 0.01;
+  float2 n = normalize(p / len - slope / len * float2(-p.y, p.x) / len);
   // flat in the middle, curved at the rim: the refraction lives at the edge
   float x = clamp(-d / (uR * 0.45), 0.0, 1.0);
   float bend = pow(1.0 - x, 3.0);
   float2 off = -n * bend * uR * 0.45 * uRefr - p * 0.05;
   float ca = 0.10 * uDisp * bend;
-  float3 g = float3(bg(xy + off * (1.0 + ca)).r, bg(xy + off).g, bg(xy + off * (1.0 - ca)).b);
+  float3 g = bg(xy + off);
+  if (ca > 0.002) { g.r = bg(xy + off * (1.0 + ca)).r; g.b = bg(xy + off * (1.0 - ca)).b; }
 
+  // NEXUS body: darker towards the middle so the sign reads, violet while connected, light in the lower rim
+  if (uNexus > 0.5) {
+    float mid = smoothstep(0.0, uR * 0.9, -d);
+    g = mix(g * (1.0 - 0.38 * mid * (1.0 - uLightTheme)) + uLightTheme * 0.25 * mid * (1.0 - g), uTint, uOn * mix(0.34, 0.5, mid));
+    g = mix(g, uTone, uLoad * 0.10);
+    float2 q = p / (uR * uScale);
+    g += (uTone * mix(0.24, 0.46, max(uOn, uLoad * 0.6)) - g * 0.12) * smoothstep(0.74, 1.36, length(q - float2(0.0, -0.36))) * (1.0 - 0.6 * uLightTheme);
+    g += 0.11 * smoothstep(0.8, 1.34, length(q - float2(0.0, 0.34)));
+  }
   float2 L = normalize(float2(-0.45 - uTilt.x * 0.5, -0.75 - uTilt.y * 0.5));
   float lit = max(dot(n, L), 0.0); float back = max(dot(n, -L), 0.0);
   float rim = exp(d / (1.4 * uPx));
@@ -322,7 +359,12 @@ half4 main(float2 xy) {
   g += rim * pow(back, 2.0) * 0.35;
   g += band * (0.05 + 0.14 * pow(lit, 2.0)) * (1.0 + uGlow);
   g += 0.015 + uGlow * 0.045;
-  g = mix(g, g * (0.85 + 0.3 * uTint), uOn * 0.3);
+  g = mix(g, g * (0.85 + 0.3 * uTint), uOn * 0.3 * (1.0 - uNexus));
+  float run = pow(0.5 + 0.5 * cos(ang - uT * 5.6), 5.0);   // connecting: light runs round the rim
+  g += uNexus * uTone * uLoad * run * (rim * 0.9 + band * 0.4);
+  // Prism: the edge splits the light, a rainbow goes round the rim
+  float3 hue = 0.5 + 0.5 * cos(6.2832 * (ang / 6.2832 + uT * 0.02 + float3(0.0, 0.33, 0.67)));
+  g += uPrism * (hue - 0.25) * (rim * 0.7 + band * 0.42);
   // light themes: white rims vanish on white, so the far edge gets a fine darker line instead
   g *= 1.0 - uLightTheme * (rim * 0.25 * (0.4 + back) + band * 0.05);
 
@@ -333,17 +375,22 @@ half4 main(float2 xy) {
 """
 
 private class DropShader {
-    private val impl: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Impl() else null
+    // built on first use, inside the caller's catch: a phone that refuses the effect gets the plain drawing, not a crash
+    private val impl: Any? by lazy(LazyThreadSafetyMode.NONE) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Impl() else null }
 
-    fun effect(cx: Float, cy: Float, r: Float, phys: DropPhysics, px: Float, light: Boolean, tint: Color): RenderEffect {
+    fun effect(cx: Float, cy: Float, r: Float, phys: DropPhysics, px: Float, light: Boolean, tint: Color, tone: Color): RenderEffect {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        return (impl as Impl).effect(cx, cy, r, phys, px, light, tint)
+        return (impl as Impl).effect(cx, cy, r, phys, px, light, tint, tone)
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private class Impl {
         private val s = RuntimeShader(DROP_AGSL)
-        fun effect(cx: Float, cy: Float, r: Float, p: DropPhysics, px: Float, light: Boolean, tint: Color): RenderEffect {
+        fun effect(cx: Float, cy: Float, r: Float, p: DropPhysics, px: Float, light: Boolean, tint: Color, tone: Color): RenderEffect {
+            s.setFloatUniform("uNexus", if (p.kind == DropKind.NEXUS) 1f else 0f)
+            s.setFloatUniform("uLoad", p.load.x)
+            s.setFloatUniform("uPrism", if (NX.prism && p.kind != DropKind.NEXUS) 0.12f + 0.88f * p.on.x.coerceIn(0f, 1f) else 0f)
+            s.setFloatUniform("uTone", tone.red, tone.green, tone.blue)
             s.setFloatUniform("uC", cx, cy)
             s.setFloatUniform("uTilt", p.tx.x, p.ty.x)
             s.setFloatUniform("uTint", tint.red, tint.green, tint.blue)
@@ -411,7 +458,7 @@ half4 main(float2 xy) {
 
 /** Screen-wide post effect for [ShockWave]; free (no effect at all) when no wave is running. */
 fun Modifier.shockWave(): Modifier = composed {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@composed this
+    if (!LiquidBackdrop.supported) return@composed this
     val wave = remember { WaveShader() }
     var age by remember { mutableFloatStateOf(-1f) }
     val fired = ShockWave.fired
@@ -428,12 +475,13 @@ fun Modifier.shockWave(): Modifier = composed {
         val a = age
         renderEffect = if (a >= 0f) runCatching {
             wave.effect(ShockWave.origin, a, 96.dp.toPx(), density).asComposeRenderEffect()
-        }.getOrNull() else null
+        }.getOrElse { LiquidBackdrop.disabled = true; null } else null
     }
 }
 
 private class WaveShader {
-    private val impl: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Impl() else null
+    // built on first use, inside the caller's catch: a phone that refuses the effect gets the plain drawing, not a crash
+    private val impl: Any? by lazy(LazyThreadSafetyMode.NONE) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Impl() else null }
     fun effect(c: Offset, age: Float, r: Float, px: Float): RenderEffect {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         return (impl as Impl).effect(c, age, r, px)

@@ -26,16 +26,27 @@ object VpnState {
     val isAutoSelected: StateFlow<Boolean> = _isAutoSelected
 
     private val _sessionRxBytes = MutableStateFlow(0L)
-    val sessionRxBytes: StateFlow<Long> = _sessionRxBytes
 
     private val _sessionTxBytes = MutableStateFlow(0L)
-    val sessionTxBytes: StateFlow<Long> = _sessionTxBytes
 
     private val _rxSpeedBps = MutableStateFlow(0L)
     val rxSpeedBps: StateFlow<Long> = _rxSpeedBps
 
     private val _txSpeedBps = MutableStateFlow(0L)
     val txSpeedBps: StateFlow<Long> = _txSpeedBps
+
+    /** Auto is comparing servers before it connects: who takes part and who has answered. Null at any other time. */
+    class Scan(val ids: Set<String>, val pings: Map<String, Int>)
+    private val _scan = MutableStateFlow<Scan?>(null)
+    val scan: StateFlow<Scan?> = _scan
+
+    /** Delays from the last comparison; stays after it, so the server list can take them over. */
+    private val _scanPings = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val scanPings: StateFlow<Map<String, Int>> = _scanPings
+
+    fun scanning(ids: Set<String>, pings: Map<String, Int>) { _scanPings.value = pings; _scan.value = Scan(ids, pings) }
+
+    fun scanned() { _scan.value = null }
 
     /** Loopback SOCKS port of the running core (0 = not running). Used by the speed test to go through the VPN. */
     @Volatile
@@ -49,6 +60,7 @@ object VpnState {
     }
 
     fun connecting(serverId: String, isAuto: Boolean = false, serverName: String? = null) {
+        _scan.value = null
         _serverId.value = serverId
         _isAutoSelected.value = isAuto
         _serverName.value = serverName
@@ -58,6 +70,7 @@ object VpnState {
     }
 
     fun connected(serverId: String? = null, isAuto: Boolean = false, serverName: String? = null) {
+        _scan.value = null
         _connectedAt.value = System.currentTimeMillis()
         _sessionRxBytes.value = 0L
         _sessionTxBytes.value = 0L
@@ -71,6 +84,7 @@ object VpnState {
     }
 
     fun disconnected() {
+        _scan.value = null
         socksPort = 0
         _connectedAt.value = 0
         _sessionRxBytes.value = 0L
@@ -85,6 +99,7 @@ object VpnState {
     }
 
     fun failed(message: String) {
+        _scan.value = null
         socksPort = 0
         _connectedAt.value = 0
         _sessionRxBytes.value = 0L

@@ -24,7 +24,7 @@ private fun mx(name: String, ping: Int) =
 
 @Composable
 private fun Cell(theme: AppTheme, style: DesignStyle) {
-    NexusTheme(fontScale = 1f, appTheme = theme, designStyle = style) {
+    NexusTheme(appTheme = theme, designStyle = style) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(theme.name + " / " + style.name, color = NX.text, fontSize = 12.sp)
@@ -173,14 +173,14 @@ fun M_WINTER_MATERIAL3() = Cell(AppTheme.WINTER, DesignStyle.MATERIAL3)
 @Composable
 fun M_WINTER_LIQUID_GLASS() = Cell(AppTheme.WINTER, DesignStyle.LIQUID_GLASS)
 
-@Preview(name = "RGB FLUENT", widthDp = 300, heightDp = 360)
+@Preview(name = "ASH FLUENT", widthDp = 300, heightDp = 360)
 @Composable
-fun M_RGB_FLUENT() = Cell(AppTheme.RGB, DesignStyle.FLUENT)
+fun M_ASH_FLUENT() = Cell(AppTheme.ASH, DesignStyle.FLUENT)
 
-@Preview(name = "RGB MATERIAL3", widthDp = 300, heightDp = 360)
+@Preview(name = "ASH MATERIAL3", widthDp = 300, heightDp = 360)
 @Composable
-fun M_RGB_MATERIAL3() = Cell(AppTheme.RGB, DesignStyle.MATERIAL3)
+fun M_ASH_MATERIAL3() = Cell(AppTheme.ASH, DesignStyle.MATERIAL3)
 
-@Preview(name = "RGB LIQUID_GLASS", widthDp = 300, heightDp = 360)
+@Preview(name = "ASH LIQUID_GLASS", widthDp = 300, heightDp = 360)
 @Composable
-fun M_RGB_LIQUID_GLASS() = Cell(AppTheme.RGB, DesignStyle.LIQUID_GLASS)
+fun M_ASH_LIQUID_GLASS() = Cell(AppTheme.ASH, DesignStyle.LIQUID_GLASS)

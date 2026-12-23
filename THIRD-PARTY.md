@@ -20,4 +20,8 @@
 
 [Onest](https://github.com/simpals/onest) (`onest.ttf`) — [SIL Open Font License 1.1](docs/licenses/Onest.txt).
 
+[Unbounded](https://github.com/googlefonts/unbounded) (`unbounded.ttf`) — [SIL Open Font License 1.1](docs/licenses/Unbounded.txt).
+
+Контуры стран на планете построены по данным [Natural Earth](https://www.naturalearthdata.com/) (общественное достояние).
+
 Список прямых зависимостей этой ветки приведён в [app/build.gradle.kts](app/build.gradle.kts). Для конкретной сборки используйте исходники из соответствующего [релиза](https://github.com/huqore/nexus.net/releases).

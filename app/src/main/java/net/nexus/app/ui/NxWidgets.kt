@@ -84,8 +84,9 @@ fun <T> NxChoiceGroup(
     enabled: (T) -> Boolean = { true },
     content: @Composable RowScope.(option: T, selected: Boolean) -> Unit,
 ) {
+    if (NX.nexus) { NexusSeg(options, selected, onSelect, modifier, height, enabled, content = content); return }
     when (NX.style) {
-        DesignStyle.MATERIAL3 -> Row(modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> Row(modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEachIndexed { i, o ->
                 val sel = o == selected
                 val on = enabled(o)
@@ -222,8 +223,9 @@ fun <T> NxChoiceGroup(
 @Composable
 fun NxColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush,
                   onFinished: () -> Unit = {}, onChange: (Float) -> Unit) {
+    if (NX.nexus) { NexusColorSlider(value, range, track, onChange, onFinished); return }
     when (NX.style) {
-        DesignStyle.MATERIAL3 -> WaveSlider(value, range, track, onChange, onFinished)
+        DesignStyle.MATERIAL3, DesignStyle.NEXUS -> WaveSlider(value, range, track, onChange, onFinished)
         DesignStyle.LIQUID_GLASS -> DropSlider(value, range, track, onChange, onFinished)
         DesignStyle.FLUENT -> Box(contentAlignment = Alignment.Center) {
             Box(
@@ -237,6 +239,27 @@ fun NxColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: B
                 ),
             )
         }
+    }
+}
+
+/** NEXUS: a full capsule track and a round white knob that swells under the finger. */
+@Composable
+private fun NexusColorSlider(value: Float, range: ClosedFloatingPointRange<Float>, track: Brush, onChange: (Float) -> Unit, onFinished: () -> Unit) {
+    val finish by rememberUpdatedState(onFinished)
+    val change by rememberUpdatedState(onChange)
+    var dragging by remember { mutableStateOf(false) }
+    val big by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "nxKnob")
+    val frac by rememberUpdatedState(((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f))
+    val light = NX.isLightTheme
+    Canvas(Modifier.fillMaxWidth().height(44.dp).sliderInput(range, 14.dp, { frac }, { change }, { dragging = it; if (!it) finish() })) {
+        val th = 14.dp.toPx(); val pad = 14.dp.toPx(); val cy = size.height / 2
+        val at = Offset(pad - th / 2, cy - th / 2); val s = Size(size.width - 2 * pad + th, th)
+        drawRoundRect(track, at, s, CornerRadius(th / 2))
+        drawRoundRect((if (light) Color.Black else Color.White).copy(alpha = .16f), at, s, CornerRadius(th / 2), style = Stroke(1.dp.toPx()))
+        val c = Offset(pad + frac * (size.width - 2 * pad), cy); val r = (12 + 3 * big) * density
+        drawCircle(Color.Black.copy(alpha = .28f), r + 1.5f * density, c + Offset(0f, density))
+        drawCircle(Color.White, r, c)
+        drawCircle(NX.md3.primary, r * (.42f + .12f * big), c)
     }
 }
 

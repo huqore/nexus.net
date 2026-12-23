@@ -106,7 +106,7 @@ class NexusVpnService : VpnService() {
                 vpnJob = scope.launch {
                     startMutex.lock()
                     try {
-                        if (gen == startGen.get()) startVpn(serverId, gen)
+                        if (gen == startGen.get()) startVpn(serverId, gen, byUser = !restart)
                     } finally {
                         startMutex.unlock()
                     }
@@ -144,7 +144,37 @@ class NexusVpnService : VpnService() {
         }
     }
 
-    private fun startVpn(serverId: String?, gen: Int) {
+    /**
+     * Measures the servers Auto may choose from and locks it onto the quickest one. A tunnel that is still
+     * up keeps working meanwhile. Nobody answered: the lock stays empty and the stored delays decide.
+     */
+    private suspend fun compareForAuto(store: Store, gen: Int) {
+        val (first, then) = store.autoCandidates()
+        store.lockAuto(null, fallback = false)
+        if (first.size + then.size < 2) return
+        VpnState.connecting(Store.AUTO_SERVER_ID, isAuto = true)
+        VpnState.scanning(first.map { it.id }.toSet(), emptyMap())
+        updateTileState()
+        runCatching { XrayCore.init(this) }
+        val url = store.loadSettings().testUrl
+        val r = try {
+            net.nexus.app.core.AutoScan(scope, { net.nexus.app.core.ServerPing.sure(it, url) }, net.nexus.app.core.ServerPing::entrance)
+                .run(first, then) { asked, pings -> if (!stale(gen)) VpnState.scanning(asked.map { it.id }.toSet(), pings) }
+        } finally { VpnState.scanned() }
+        store.saveProviders(store.loadProviders().map { p -> p.copy(servers = p.servers.map { s -> r.pings[s.id]?.let { s.copy(pingMs = it) } ?: s }) })
+        val other = r.best != null && r.best in then
+        store.lockAuto(r.best, fallback = other)
+        net.nexus.app.diag.Diag.event("AUTO", "compared ${r.pings.size}/${first.size}+${then.size}${if (other) ", other group" else ""}, best ${r.best?.let { r.pings[it.id] } ?: "none"}")
+    }
+
+    private suspend fun startVpn(serverId: String?, gen: Int, byUser: Boolean = false) {
+        Store(this).let { store ->
+            // Tapped "connect" on Auto, or Auto has nothing chosen yet. A reconnect of a live tunnel keeps its server.
+            if ((serverId == null || serverId == Store.AUTO_SERVER_ID) && store.loadTelegramUser() != null && (byUser && !isConnected || store.autoLockedServerId == null)) {
+                compareForAuto(store, gen)
+                if (stale(gen)) { abandon(); return }
+            }
+        }
         stopBridge()
         XrayCore.stopQuietly()
         // The previous tunnel (a live one or the kill-switch block) stays up until the new one is
@@ -159,9 +189,21 @@ class NexusVpnService : VpnService() {
         }
         val isAuto = (serverId == Store.AUTO_SERVER_ID || serverId == null)
         isAutoMode = isAuto
-        val server = if (isAuto) store.resolveAutoServer() else store.findServer(serverId)
+        fun pick() = if (isAuto) store.resolveAutoServer() else store.findServer(serverId) ?: store.replaceLostServer()
+        var server = pick()
         if (server == null) {
-            fail("server not found"); return
+            // The list is empty: the subscription had ended (its servers are removed then) or was never
+            // loaded. Ask once more, it may have been renewed since; then say what is wrong in plain words.
+            VpnState.connecting(serverId ?: Store.AUTO_SERVER_ID, isAuto = isAuto)
+            val user = store.loadTelegramUser()
+            if (user != null) runCatching { backgroundSync(store, user, store.getOrCreateHwid(), starting = true) }
+            if (stale(gen)) { abandon(); return }
+            server = pick()
+        }
+        if (server == null) {
+            val inactive = store.loadTelegramUser()?.isSubscribed == false
+            runCatching { previousTun?.close() }; tun = null
+            fail(getString(if (inactive) R.string.vpn_sub_inactive else R.string.vpn_no_servers), allowBlock = false); return
         }
         activeServerId = server.id
         VpnState.connecting(server.id, isAuto = isAuto, serverName = server.name)
@@ -406,7 +448,7 @@ class NexusVpnService : VpnService() {
      * Refreshes the account's NEXUS servers in storage. Stops the tunnel when the subscription is over,
      * and reconnects when the running server's config changed (or, in Auto, when it disappeared).
      */
-    private suspend fun backgroundSync(store: Store, user: net.nexus.app.auth.TelegramUser, hwid: String) {
+    private suspend fun backgroundSync(store: Store, user: net.nexus.app.auth.TelegramUser, hwid: String, starting: Boolean = false) {
         val hs = net.nexus.app.auth.TelegramAuthManager.handshake(hwid, user.cleanUsername, user.telegramId, appToken = user.appToken)
         if (!hs.success || !hs.authenticated) return // a kicked device is handled by the session check
         val fresh = hs.user?.copy(appToken = user.appToken)
@@ -416,7 +458,8 @@ class NexusVpnService : VpnService() {
         if (fresh != null && !fresh.isSubscribed) {
             store.saveProviders(NexusSync.withoutNexus(before))
             net.nexus.app.auth.SubscriptionNotifier.checkAndNotify(this, fresh)
-            withContext(Dispatchers.Main) { stopVpn() }
+            net.nexus.app.diag.Diag.event("SUB", "not active (${fresh.status}): servers removed")
+            if (!starting) withContext(Dispatchers.Main) { stopVpn() }
             return
         }
         if (hs.servers.isEmpty()) return
@@ -430,6 +473,7 @@ class NexusVpnService : VpnService() {
             upload = fresh?.usedTrafficBytes ?: 0L, download = 0L, total = fresh?.trafficLimitBytes ?: 0L, expireAt = exp,
         )
         store.saveProviders(after)
+        if (starting) return
 
         val id = activeServerId ?: return
         val old = before.flatMap { it.servers }.firstOrNull { it.id == id }
@@ -568,6 +612,7 @@ class NexusVpnService : VpnService() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
 
     private var lastNotifText: String = ""
+    private var lastSpeedText: String = ""
 
     fun refreshNotification() {
         if (lastNotifText.isNotBlank()) {
@@ -576,17 +621,14 @@ class NexusVpnService : VpnService() {
     }
 
     private fun showNotification(text: String) {
-        lastNotifText = text
+        lastNotifText = text; lastSpeedText = ""
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val store = Store(this)
-        val avatarRes = net.nexus.app.ui.AppIconManager.avatarRes(store.loadSettings().appIcon)
-
-        val activeAlias = store.loadSettings().appIcon.aliasName
+        val activeAlias = Store(this).loadSettings().appIcon.aliasName
         val openIntent = Intent().apply {
             component = android.content.ComponentName(packageName, activeAlias)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -683,12 +725,11 @@ class NexusVpnService : VpnService() {
     }
 
     private fun updateLiveNotification(serverName: String, speedText: String) {
-        if (!isConnected) return
+        // every 3 s: nothing to redraw while the numbers stand still (idle tunnel)
+        if (!isConnected || speedText == lastSpeedText) return
+        lastSpeedText = speedText
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val store = Store(this)
-        val avatarRes = net.nexus.app.ui.AppIconManager.avatarRes(store.loadSettings().appIcon)
-
-        val activeAlias = store.loadSettings().appIcon.aliasName
+        val activeAlias = Store(this).loadSettings().appIcon.aliasName
         val openIntent = Intent().apply {
             component = android.content.ComponentName(packageName, activeAlias)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

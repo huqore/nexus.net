@@ -1,5 +1,6 @@
 package net.nexus.app.ui
 
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,7 +106,8 @@ fun CustomThemeEditor(
     // Readable text on the accent: dark on bright accents (yellow, lime), white otherwise.
     val onAccent = if (accent.luminance() > 0.55f) Color(0xFF14121A) else Color.White
 
-    val m3 = NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
+    val nexus = NX.nexus
+    val m3 = !nexus && NX.style == net.nexus.app.data.DesignStyle.MATERIAL3
     val glass = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS
     val light = NX.isLightTheme
     // Each design style gets its own editor: M3 tonal surfaces and pills, glass panes with lit rims
@@ -126,6 +128,7 @@ fun CustomThemeEditor(
                 .clip(sheet)
                 .then(
                     when {
+                        nexus -> Modifier.background(NX.md3.surfaceContainer).border(1.dp, if (light) NX.md3.outlineVariant else Color.White.copy(alpha = .09f), sheet)
                         m3 -> Modifier.background(NX.md3.surfaceContainerHigh)
                         glass -> Modifier
                             .background(NX.sheetBg.copy(alpha = 0.92f))
@@ -145,6 +148,7 @@ fun CustomThemeEditor(
                 stringResource(R.string.custom_theme_title),
                 fontSize = if (m3) 24.sp else 20.sp, fontWeight = if (m3) FontWeight.Normal else FontWeight.Bold,
                 color = if (m3) NX.md3.onSurface else NX.text,
+                fontFamily = if (nexus) UnboundedFamily else androidx.compose.material3.LocalTextStyle.current.fontFamily,
             )
 
             // Live preview: a small home screen in the chosen colours, with the particles falling in it.
@@ -161,12 +165,7 @@ fun CustomThemeEditor(
                     val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 0.42f)
                     drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent), center = c, radius = size.width * 0.55f), radius = size.width * 0.55f, center = c)
                 }
-                when (particles) {
-                    net.nexus.app.data.CustomParticles.SAKURA -> SakuraPetalsOverlay(tint = tint)
-                    net.nexus.app.data.CustomParticles.SNOW -> WinterSnowOverlay(tint = tint)
-                    net.nexus.app.data.CustomParticles.ASH -> AshEmbersOverlay(tint = tint)
-                    net.nexus.app.data.CustomParticles.NONE -> Unit
-                }
+                FallingParticles(particles, tint)
                 Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("NEXUS", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Black)
@@ -203,7 +202,7 @@ fun CustomThemeEditor(
                                 fill = Brush.linearGradient(listOf(c, c)), selected = sel, m3 = m3, glass = glass,
                                 onClick = { if (!grey) hue = hsv[0]; sat = hsv[1]; value = hsv[2] },
                             ) {
-                                if (sel) Icon(Icons.Filled.Check, null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(18.dp))
+                                if (sel) Icon(nxIcon(Icons.Filled.Check, NexusIcons.Check), null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -244,25 +243,7 @@ fun CustomThemeEditor(
             }
 
             label(R.string.custom_particles)
-            NxChoiceGroup(
-                options = net.nexus.app.data.CustomParticles.entries.toList(),
-                selected = particles,
-                onSelect = { particles = it },
-                height = 44.dp,
-            ) { kind, sel ->
-                AnimatedCheck(sel && m3)
-                Text(
-                    stringResource(when (kind) {
-                        net.nexus.app.data.CustomParticles.NONE -> R.string.particles_none
-                        net.nexus.app.data.CustomParticles.SAKURA -> R.string.particles_sakura
-                        net.nexus.app.data.CustomParticles.SNOW -> R.string.particles_snow
-                        net.nexus.app.data.CustomParticles.ASH -> R.string.particles_ash
-                    }),
-                    fontSize = 12.5.sp, maxLines = 1, softWrap = false,
-                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                    color = androidx.compose.material3.LocalContentColor.current,
-                )
-            }
+            ParticlePicker(particles) { particles = it }
 
             if (particles != net.nexus.app.data.CustomParticles.NONE) {
                 label(R.string.custom_particle_color)
@@ -282,12 +263,19 @@ fun CustomThemeEditor(
                             modifier = Modifier.semantics { contentDescription = if (opt == 0) "natural" else if (opt == 1) "accent" else "colour" },
                         ) {
                             if (opt == 1) Text("A", color = onAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            else if (sel) Icon(Icons.Filled.Check, null, tint = if (opt != 0 && Color(opt).luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(16.dp))
+                            else if (sel) Icon(nxIcon(Icons.Filled.Check, NexusIcons.Check), null, tint = if (opt != 0 && Color(opt).luminance() > 0.5f) Color.Black else Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
 
+            if (nexus) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    NexusPill(stringResource(R.string.custom_cancel), null, Modifier.weight(1f).height(54.dp), onClick = onDismiss)
+                    NexusButton(stringResource(R.string.custom_apply), null, Modifier.weight(1f), color = accent, ink = onAccent) { onApply(accent.toArgb(), bg.toArgb(), particles, particleColor) }
+                }
+                return@Column
+            }
             val btn = if (m3 || glass) chipShape else RoundedCornerShape(14.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
@@ -327,7 +315,7 @@ private fun AnimatedCheck(visible: Boolean) {
         exit = androidx.compose.animation.shrinkHorizontally() + androidx.compose.animation.scaleOut(),
     ) {
         Row {
-            Icon(Icons.Filled.Check, null, tint = androidx.compose.material3.LocalContentColor.current, modifier = Modifier.size(15.dp))
+            Icon(nxIcon(Icons.Filled.Check, NexusIcons.Check), null, tint = androidx.compose.material3.LocalContentColor.current, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(3.dp))
         }
     }
@@ -367,6 +355,7 @@ private fun PreviewPowerButton(accent: Color, onAccent: Color, m3: Boolean, glas
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
             when {
+                NX.nexus -> nexusOrbMark(center, r * .72f, accent)
                 m3 -> {
                     val path = androidx.compose.ui.graphics.Path()
                     ButtonShapes.path(path, ButtonShapes.radii("cookie12"), center.x, center.y, r)
@@ -386,6 +375,43 @@ private fun PreviewPowerButton(accent: Color, onAccent: Color, m3: Boolean, glas
                 else -> drawCircle(accent, r * 0.92f)
             }
         }
-        Icon(Icons.Filled.PowerSettingsNew, null, tint = if (glass) Color.White else onAccent, modifier = Modifier.size(30.dp))
+        Icon(nxIcon(Icons.Filled.PowerSettingsNew, NexusIcons.Power), null, tint = if (glass) Color.White else onAccent, modifier = Modifier.size(30.dp))
+    }
+}
+
+/** Everything that can fall, three in a row. */
+@Composable
+private fun ParticlePicker(selected: net.nexus.app.data.CustomParticles, onPick: (net.nexus.app.data.CustomParticles) -> Unit) {
+    val shape = RoundedCornerShape(if (NX.nexus) 16.dp else 12.dp)
+    val on = if (NX.nexus) NX.md3.primaryContainer else NX.accentDim; val ink = if (NX.nexus) NX.md3.onPrimaryContainer else NX.text
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        net.nexus.app.data.CustomParticles.entries.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { kind ->
+                    val sel = kind == selected
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(shape).background(if (sel) on else NX.chip)
+                            .border(1.dp, if (sel) NX.accent else NX.cardBorder, shape)
+                            .selectable(selected = sel, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(kind) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(when (kind) {
+                                net.nexus.app.data.CustomParticles.NONE -> R.string.particles_none
+                                net.nexus.app.data.CustomParticles.SAKURA -> R.string.particles_sakura
+                                net.nexus.app.data.CustomParticles.SNOW -> R.string.particles_snow
+                                net.nexus.app.data.CustomParticles.ASH -> R.string.particles_ash
+                                net.nexus.app.data.CustomParticles.RAIN -> R.string.particles_rain
+                                net.nexus.app.data.CustomParticles.METEOR -> R.string.particles_meteor
+                                net.nexus.app.data.CustomParticles.PRISM -> R.string.particles_prism
+                                net.nexus.app.data.CustomParticles.MAPLE -> R.string.particles_maple
+                                net.nexus.app.data.CustomParticles.MEADOW -> R.string.particles_meadow
+                            }),
+                            fontSize = 12.5.sp, maxLines = 1, softWrap = false, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) ink else NX.text,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -94,18 +94,13 @@ private fun daysWord(n: Int): String {
 
 @Composable
 fun MemesScreen(vm: MainViewModel, onOpenCats: () -> Unit, onBack: () -> Unit) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item { SubscreenHeader(title = stringResource(R.string.memes_title), onBack = onBack) }
+    PinnedSubscreen(stringResource(R.string.memes_title), onBack) {
         item { CasinoSection(vm) }
         item {
             val fluent = NX.style == net.nexus.app.data.DesignStyle.FLUENT
             Section(AppLang.t("Приколы", "Pranks"), segmented = !fluent) {
                 Column(verticalArrangement = Arrangement.spacedBy(if (fluent) 14.dp else nxListGap(8.dp))) {
-                    LinkRow(Icons.Filled.Pets, AppLang.t("Котокролы", "Cat-rabbits"),
+                    LinkRow(nxIcon(Icons.Filled.Pets, NexusIcons.Rabbit), AppLang.t("Котокролы", "Cat-rabbits"),
                         AppLang.t("Настройки и магазин скинов", "Settings and skin shop"), onOpenCats)
                     SwitchRow(AppLang.t("Лаги", "Lags"), AppLang.t("Рывки, фризы, задержка касаний", "Stutter, freezes, touch delay"), Memes.lags) { Memes.updateLags(it) }
                     SwitchRow(
@@ -125,7 +120,9 @@ fun MemesScreen(vm: MainViewModel, onOpenCats: () -> Unit, onBack: () -> Unit) {
                             AppLang.t("Интерфейс рассыпется по экрану, собрать — потрясти телефон", "The interface falls apart; shake the phone to put it back"),
                             fontSize = 13.sp, color = NX.muted, lineHeight = 17.sp,
                         )
-                        Button(
+                        val crumbled = if (Memes.crumbled) AppLang.t("Рассыпано — иди на главный и тряси", "Crumbled: go home and shake") else AppLang.t("Рассыпать интерфейс", "Crumble the interface")
+                        if (NX.nexus) NexusPill(crumbled, null, Modifier.fillMaxWidth(), enabled = !Memes.crumbled) { Memes.crumble() }
+                        else Button(
                             onClick = { Memes.crumble() },
                             enabled = !Memes.crumbled,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -296,7 +293,11 @@ private fun CasinoSection(vm: MainViewModel) {
                 ?.takeIf { it.values.sum() == 10_000 } ?: DefaultCasinoOdds
             CasinoOdds(stake, fluent, odds, state?.optInt("jackpotDays", 30) ?: 30)
             Column(Modifier.fillMaxWidth().nxSegment(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
+                if (NX.nexus) NexusButton(
+                    AppLang.t("Крутить на $stake ${daysWord(stake)}", "Spin for $stake ${daysWord(stake)}"), null, Modifier.fillMaxWidth(),
+                    enabled = canPlay && stake in stakes || loading, busy = spinning || loading,
+                ) { spin() }
+                else Button(
                     onClick = { spin() },
                     enabled = canPlay && !spinning && stake in stakes,
                     modifier = Modifier.fillMaxWidth().height(56.dp),

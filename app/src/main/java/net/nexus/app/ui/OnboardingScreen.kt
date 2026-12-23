@@ -120,8 +120,9 @@ fun OnboardingScreen(vm: MainViewModel, initialStep: Int? = null) {
     var step by rememberSaveable { mutableIntStateOf(initialStep ?: if (langSet) 1 else 0) }
     BackHandler(enabled = step == 2) { step = 1 }
     val t = NX.md3
-    Box(Modifier.fillMaxSize().background(t.surface)) {
-        BackgroundShapes(4, listOf(t.surfaceContainerHigh.copy(alpha = 0.85f), t.surfaceContainerHighest.copy(alpha = 0.62f)))
+    // NEXUS keeps the app's own background behind these screens
+    Box(Modifier.fillMaxSize().then(if (NX.nexus) Modifier else Modifier.background(t.surface))) {
+        if (!NX.nexus) BackgroundShapes(4, listOf(t.surfaceContainerHigh.copy(alpha = 0.85f), t.surfaceContainerHighest.copy(alpha = 0.62f)))
         AnimatedContent(
             targetState = step,
             transitionSpec = {
@@ -214,6 +215,7 @@ private fun LivingShape(
 
 @Composable
 private fun LanguageStep(onContinue: (String) -> Unit) {
+    if (NX.nexus) { NexusLanguageStep(onContinue); return }
     val t = NX.md3
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     Column(
@@ -300,6 +302,10 @@ private fun ChoiceStep(onTelegram: () -> Unit, onSite: () -> Unit, onLanguage: (
     val t = NX.md3
     val ctx = LocalContext.current
     val ru = AppLang.isRu()
+    if (NX.nexus) {
+        NexusChoiceStep(onTelegram, onSite, onLanguage) { openSite(ctx) }
+        return
+    }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -333,7 +339,7 @@ private fun ChoiceStep(onTelegram: () -> Unit, onSite: () -> Unit, onLanguage: (
             )
         }
         TextButton(onClick = {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(net.nexus.app.data.ApiHosts.siteUrl())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            openSite(ctx)
         }) { Text(stringResource(R.string.open_site), color = t.primary, fontWeight = FontWeight.SemiBold) }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 20.dp)) {
             Row(
@@ -348,6 +354,10 @@ private fun ChoiceStep(onTelegram: () -> Unit, onSite: () -> Unit, onLanguage: (
             Text("v${BuildConfig.VERSION_NAME}", fontSize = 11.sp, color = t.outline)
         }
     }
+}
+
+private fun openSite(ctx: android.content.Context) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(net.nexus.app.data.ApiHosts.siteUrl())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 private fun Color.compositeOverSurface(surface: Color): Color = androidx.compose.ui.graphics.lerp(surface, this.copy(alpha = 1f), this.alpha)
@@ -392,6 +402,24 @@ private fun SiteLoginStep(vm: MainViewModel, onBack: () -> Unit) {
         else -> "circle"
     }
     val locked = pass.isNotEmpty()
+    fun submit() {
+        loginErr = login.isBlank(); passErr = pass.isEmpty()
+        when {
+            loginErr || passErr -> scope.launch {
+                if (loginErr) launch { shakeLogin.shake() }
+                if (passErr) launch { shakePass.shake() }
+            }
+            else -> vm.loginWithWebsite(login.trim(), pass) { }
+        }
+    }
+    if (NX.nexus) {
+        NexusSiteStep(
+            login, { login = it; loginErr = false; vm.webLoginError.value = null }, if (loginErr) stringResource(R.string.onb_err_login) else null, { shakeLogin.value },
+            pass, { pass = it; passErr = false; vm.webLoginError.value = null }, if (passErr) stringResource(R.string.onb_err_pass) else serverErr, { shakePass.value }, passFocus,
+            busy, ::submit, { openSite(ctx) }, onBack,
+        )
+        return
+    }
 
     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(
@@ -431,25 +459,16 @@ private fun SiteLoginStep(vm: MainViewModel, onBack: () -> Unit) {
             FieldError(if (passErr) stringResource(R.string.onb_err_pass) else serverErr)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(net.nexus.app.data.ApiHosts.siteUrl())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    openSite(ctx)
                 }) { Text(stringResource(R.string.onb_forgot), color = t.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
             }
             Spacer(Modifier.height(4.dp))
-            SubmitButton(busy = busy, label = stringResource(R.string.onb_submit)) {
-                loginErr = login.isBlank(); passErr = pass.isEmpty()
-                when {
-                    loginErr || passErr -> scope.launch {
-                        if (loginErr) launch { shakeLogin.shake() }
-                        if (passErr) launch { shakePass.shake() }
-                    }
-                    else -> vm.loginWithWebsite(login.trim(), pass) { }
-                }
-            }
+            SubmitButton(busy = busy, label = stringResource(R.string.onb_submit), onClick = ::submit)
             Spacer(Modifier.height(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.onb_no_acc), color = t.onSurfaceVariant, fontSize = 14.sp)
                 TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(net.nexus.app.data.ApiHosts.siteUrl())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    openSite(ctx)
                 }) { Text(stringResource(R.string.onb_create), color = t.primary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
             }
             Spacer(Modifier.height(24.dp))

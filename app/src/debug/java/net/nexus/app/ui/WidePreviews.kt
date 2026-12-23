@@ -41,7 +41,7 @@ private fun WideHarness(style: DesignStyle, connected: Boolean = true, wide: Boo
     }
     if (connected) net.nexus.app.vpn.VpnState.connected("🇩🇪 Германия Wi-Fi", isAuto = true, serverName = "🇩🇪 Германия Wi-Fi")
     else net.nexus.app.vpn.VpnState.disconnected()
-    NexusTheme(fontScale = 1f, designStyle = style) {
+    NexusTheme(designStyle = style) {
         if (wide) CompositionLocalProvider(LocalWideLayout provides true) {
             val short = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 560
             Row(Modifier.fillMaxSize()) {
@@ -62,7 +62,7 @@ private fun WideHarness(style: DesignStyle, connected: Boolean = true, wide: Boo
 @Preview(name = "W Tablet M", widthDp = 1280, heightDp = 800) @Composable fun W_Tablet_M() = WideHarness(DesignStyle.MATERIAL3)
 @Preview(name = "W Tablet F", widthDp = 1280, heightDp = 800) @Composable fun W_Tablet_F() = WideHarness(DesignStyle.FLUENT, connected = false)
 @Preview(name = "W Bug dialog", widthDp = 400, heightDp = 860)
-@Composable fun W_Bug_Dialog() = NexusTheme(fontScale = 1f) { BugReportDialog(user = null, afterCrash = true, onDismiss = {}) }
+@Composable fun W_Bug_Dialog() = NexusTheme() { BugReportDialog(user = null, afterCrash = true, onDismiss = {}) }
 @Preview(name = "W Compact M", widthDp = 400, heightDp = 860) @Composable fun W_Compact_M() = WideHarness(DesignStyle.MATERIAL3, wide = false, size = net.nexus.app.data.ButtonSize.COMPACT)
 @Preview(name = "W Compact F off", widthDp = 400, heightDp = 860) @Composable fun W_Compact_F() = WideHarness(DesignStyle.FLUENT, connected = false, wide = false, size = net.nexus.app.data.ButtonSize.COMPACT)
 @Preview(name = "W Compact G", widthDp = 400, heightDp = 860) @Composable fun W_Compact_G() = WideHarness(DesignStyle.LIQUID_GLASS, wide = false, size = net.nexus.app.data.ButtonSize.COMPACT)
@@ -74,7 +74,7 @@ private fun SandboxHarness(size: net.nexus.app.data.ButtonSize, style: DesignSty
     val app = LocalContext.current.applicationContext as Application
     val vm = remember { MainViewModel(app).also { it.setButtonSize(size); it.setDesignStyle(style) } }
     val settings = vm.settings.value
-    NexusTheme(fontScale = 1f, designStyle = style) {
+    NexusTheme(designStyle = style) {
         Box(Modifier.fillMaxSize().padding(16.dp)) { AppearanceSandbox(settings, vm, initialOpen = 1) }
     }
 }

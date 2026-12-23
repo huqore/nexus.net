@@ -70,16 +70,7 @@ fun SakuraPetalsOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     val particles = remember { generateSakuraParticles(count = 26) }
     val reusablePath = remember { Path() }
 
-    val transition = rememberInfiniteTransition(label = "sakuraAnimation")
-    val timeMs by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 60_000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 60_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sakuraTime"
-    )
+    val clock = rememberFallClock()
 
     val petalColors = remember(tint) {
         if (tint != null) particleShades(tint) else listOf(
@@ -92,7 +83,7 @@ fun SakuraPetalsOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     }
 
     Canvas(modifier = modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
-        val t = timeMs / 1000f
+        val t = clock.floatValue
         val w = size.width
         val h = size.height
         val totalH = h + 120f * density
@@ -149,16 +140,7 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     val density = LocalDensity.current.density
     val particles = remember { generateWinterParticles(count = 32) }
 
-    val transition = rememberInfiniteTransition(label = "winterAnimation")
-    val timeMs by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 60_000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 60_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "winterTime"
-    )
+    val clock = rememberFallClock()
 
     val snowColors = remember(tint) {
         if (tint != null) particleShades(tint) else listOf(
@@ -171,7 +153,7 @@ fun WinterSnowOverlay(modifier: Modifier = Modifier, tint: Color? = null) {
     }
 
     Canvas(modifier = modifier.fillMaxSize().graphicsLayer()) { // own layer: per-frame redraws stay inside it
-        val t = timeMs / 1000f
+        val t = clock.floatValue
         val w = size.width
         val h = size.height
         val totalH = h + 100f * density

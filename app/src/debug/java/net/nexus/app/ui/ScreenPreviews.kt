@@ -20,7 +20,8 @@ import net.nexus.app.data.DesignStyle
 
 /** Full-screen harnesses (debug only): real screens with a real ViewModel under Robolectric. */
 @Composable
-private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppTheme.BASE, sub: SettingsSubscreen = SettingsSubscreen.MAIN, accent: Int = 0xFF8B5CF6.toInt(), bg: Int = 0xFF0A0812.toInt(), amoled: Boolean = false, light: Boolean = false, particles: net.nexus.app.data.CustomParticles? = null, glassLight: Pair<Float, Float>? = null, connected: Boolean = false, compact: Boolean = false, shape: String? = null) {
+internal fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppTheme.BASE, sub: SettingsSubscreen = SettingsSubscreen.MAIN, accent: Int = 0xFF8B5CF6.toInt(), bg: Int = 0xFF0A0812.toInt(), amoled: Boolean = false, light: Boolean = false, particles: net.nexus.app.data.CustomParticles? = null, glassLight: Pair<Float, Float>? = null, connected: Boolean = false, compact: Boolean = false, shape: String? = null, flat: Boolean = false) {
+    LiquidBackdrop.disabled = flat
     val app = LocalContext.current.applicationContext as Application
     val vm = remember {
         // Seed demo servers so the Servers screen is reviewable (WL vs Wi-Fi split included).
@@ -41,13 +42,13 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
                 )
             )
         )
-        MainViewModel(app).also { m -> particles?.let { m.setCustomTheme(accent, bg, it) }; shape?.let { m.setM3ButtonShape(it) } }
+        MainViewModel(app).also { m -> m.setAppTheme(theme); particles?.let { m.setCustomTheme(accent, bg, it) }; shape?.let { m.setM3ButtonShape(it) } }
     }
     glassLight?.let { (lx, ly) -> GlassLight.x = lx; GlassLight.y = ly }
     // VpnState is process-global: set it explicitly for every harness so renders do not leak into each other.
     if (connected) net.nexus.app.vpn.VpnState.connected("🇩🇪 Германия Wi-Fi", isAuto = true, serverName = "🇩🇪 Германия Wi-Fi")
     else net.nexus.app.vpn.VpnState.disconnected()
-    NexusTheme(fontScale = 1f, appTheme = theme, designStyle = style, customAccent = accent, customBg = bg, amoled = amoled, lightMode = light) {
+    NexusTheme(appTheme = theme, designStyle = style, customAccent = accent, customBg = bg, amoled = amoled, lightMode = light) {
         Box(Modifier.fillMaxSize()) {
             when (tab) {
                 Tab.CONNECT -> ConnectScreen(vm, onToggle = {}, onAddServers = {})
@@ -71,6 +72,12 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
 @Preview(name = "S Appear F", widthDp = 400, heightDp = 2600) @Composable fun S_Appear_F() = ScreenHarness(DesignStyle.FLUENT, Tab.SETTINGS, sub = SettingsSubscreen.APPEARANCE)
 @Preview(name = "S Appear M", widthDp = 400, heightDp = 2600) @Composable fun S_Appear_M() = ScreenHarness(DesignStyle.MATERIAL3, Tab.SETTINGS, sub = SettingsSubscreen.APPEARANCE)
 @Preview(name = "S Appear G", widthDp = 400, heightDp = 2600) @Composable fun S_Appear_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, sub = SettingsSubscreen.APPEARANCE)
+@Preview(name = "S Appear M Prism", widthDp = 320, heightDp = 2000) @Composable fun S_Appear_M_Prism() = ScreenHarness(DesignStyle.MATERIAL3, Tab.SETTINGS, AppTheme.PRISM, sub = SettingsSubscreen.APPEARANCE)
+@Preview(name = "S Appear G Light", widthDp = 400, heightDp = 2600) @Composable fun S_Appear_G_Light() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, light = true, sub = SettingsSubscreen.APPEARANCE)
+@Preview(name = "S Connect M Prism", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Prism() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.PRISM)
+@Preview(name = "S Credits M", widthDp = 393, heightDp = 852, locale = "ru") @Composable fun S_Credits_M() = ScreenHarness(DesignStyle.MATERIAL3, Tab.SETTINGS, sub = SettingsSubscreen.CREDITS)
+@Preview(name = "S Credits G", widthDp = 393, heightDp = 852, locale = "ru") @Composable fun S_Credits_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, sub = SettingsSubscreen.CREDITS)
+@Preview(name = "S Credits F", widthDp = 393, heightDp = 852, locale = "ru") @Composable fun S_Credits_F() = ScreenHarness(DesignStyle.FLUENT, Tab.SETTINGS, light = true, sub = SettingsSubscreen.CREDITS)
 @Preview(name = "S Conn M", widthDp = 400, heightDp = 1600) @Composable fun S_Conn_M() = ScreenHarness(DesignStyle.MATERIAL3, Tab.SETTINGS, sub = SettingsSubscreen.CONNECTION)
 @Preview(name = "S Conn G", widthDp = 400, heightDp = 1600) @Composable fun S_Conn_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, sub = SettingsSubscreen.CONNECTION)
 @Preview(name = "S Servers G Winter", widthDp = 400, heightDp = 860) @Composable fun S_Servers_G_Winter() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, AppTheme.WINTER)
@@ -83,7 +90,7 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
 @Preview(name = "S Connect F Custom", widthDp = 400, heightDp = 860) @Composable fun S_Connect_F_Custom() = ScreenHarness(DesignStyle.FLUENT, Tab.CONNECT, AppTheme.CUSTOM, accent = 0xFFF97316.toInt(), bg = 0xFF120A06.toInt())
 @Preview(name = "S Servers G Custom", widthDp = 400, heightDp = 860) @Composable fun S_Servers_G_Custom() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, AppTheme.CUSTOM, accent = 0xFFF97316.toInt(), bg = 0xFF120A06.toInt())
 @Preview(name = "S Settings F CustomLight", widthDp = 400, heightDp = 1200) @Composable fun S_Settings_F_CustomLight() = ScreenHarness(DesignStyle.FLUENT, Tab.SETTINGS, AppTheme.CUSTOM, accent = 0xFF0EA5E9.toInt(), bg = 0xFFF7FAFC.toInt())
-@Preview(name = "Custom Editor", widthDp = 400, heightDp = 900) @Composable fun P_CustomEditor() = NexusTheme(fontScale = 1f) {
+@Preview(name = "Custom Editor", widthDp = 400, heightDp = 900) @Composable fun P_CustomEditor() = NexusTheme() {
     CustomThemeEditor(initialAccent = 0xFFF97316.toInt(), initialBg = 0xFF120A06.toInt(), onDismiss = {}, initialParticles = net.nexus.app.data.CustomParticles.SNOW, initialParticleColor = 1, onApply = { _, _, _, _ -> })
 }
 @Preview(name = "L Connect F", widthDp = 400, heightDp = 860) @Composable fun L_Connect_F() = ScreenHarness(DesignStyle.FLUENT, Tab.CONNECT, light = true)
@@ -95,7 +102,7 @@ private fun ScreenHarness(style: DesignStyle, tab: Tab, theme: AppTheme = AppThe
 @Preview(name = "L Connect G", widthDp = 400, heightDp = 860) @Composable fun L_Connect_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.CONNECT, light = true)
 @Preview(name = "L Settings G", widthDp = 400, heightDp = 1100) @Composable fun L_Settings_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, light = true)
 @Preview(name = "A Connect G", widthDp = 400, heightDp = 860) @Composable fun A_Connect_G() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.CONNECT, amoled = true)
-@Preview(name = "P Ash", widthDp = 400, heightDp = 700) @Composable fun P_Ash() = NexusTheme(fontScale = 1f) {
+@Preview(name = "P Ash", widthDp = 400, heightDp = 700) @Composable fun P_Ash() = NexusTheme() {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().androidxBg()) { AshEmbersOverlay() }
 }
 private fun Modifier.androidxBg(): Modifier = this.then(androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(0xFF120A06)))
@@ -141,7 +148,7 @@ private fun Modifier.androidxBg(): Modifier = this.then(androidx.compose.ui.Modi
 private fun SandboxHarness(style: DesignStyle, open: Int) {
     val app = LocalContext.current.applicationContext as Application
     val vm = remember { MainViewModel(app).also { it.setDesignStyle(style) } }
-    NexusTheme(fontScale = 1f, appTheme = AppTheme.BASE, designStyle = style) {
+    NexusTheme(appTheme = AppTheme.BASE, designStyle = style) {
         Box(Modifier.fillMaxSize().background(NX.bg).padding(16.dp)) {
             val settings by vm.settings.collectAsState()
             AppearanceSandbox(settings, vm, initialOpen = open)
@@ -159,15 +166,15 @@ private fun SandboxHarness(style: DesignStyle, open: Int) {
 private fun OnbHarness(step: Int) {
     val app = LocalContext.current.applicationContext as Application
     val vm = remember { MainViewModel(app) }
-    NexusTheme(fontScale = 1f, appTheme = AppTheme.BASE, designStyle = DesignStyle.MATERIAL3) { OnboardingScreen(vm, initialStep = step) }
+    NexusTheme(appTheme = AppTheme.BASE, designStyle = DesignStyle.MATERIAL3) { OnboardingScreen(vm, initialStep = step) }
 }
 @Preview(name = "V5 Onb Lang", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Lang() = OnbHarness(0)
 @Preview(name = "V5 Onb Choice", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Choice() = OnbHarness(1)
 @Preview(name = "V5 Onb Site", widthDp = 400, heightDp = 860) @Composable fun V5_Onb_Site() = OnbHarness(2)
 
 // Home in the owner's black theme: connected (status capsule with the timer) and disconnected
-@Preview(name = "S Connect M Black on", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_On() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.BLACK_SCREEN, connected = true)
-@Preview(name = "S Connect M Black off", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_Off() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.BLACK_SCREEN)
+@Preview(name = "S Connect M Black on", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_On() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.WHITE_SCREEN, connected = true)
+@Preview(name = "S Connect M Black off", widthDp = 400, heightDp = 860) @Composable fun S_Connect_M_Black_Off() = ScreenHarness(DesignStyle.MATERIAL3, Tab.CONNECT, AppTheme.WHITE_SCREEN)
 @Preview(name = "S Settings G White", widthDp = 400, heightDp = 1500) @Composable fun S_Settings_G_White() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, AppTheme.WHITE_SCREEN)
 @Preview(name = "S Servers G Amoled", widthDp = 400, heightDp = 860) @Composable fun S_Servers_G_Amoled() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SERVERS, AppTheme.WHITE_SCREEN, amoled = true)
 @Preview(name = "S Conn G White", widthDp = 400, heightDp = 1000) @Composable fun S_Conn_G_White() = ScreenHarness(DesignStyle.LIQUID_GLASS, Tab.SETTINGS, AppTheme.WHITE_SCREEN, sub = SettingsSubscreen.CONNECTION)

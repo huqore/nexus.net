@@ -100,34 +100,9 @@ object AppLang {
     }
 }
 
-fun fmtBytes(bytes: Long, ru: Boolean, locale: Locale): String {
-    val units = if (ru) listOf("Б", "КБ", "МБ", "ГБ", "ТБ") else listOf("B", "KB", "MB", "GB", "TB")
-    var v = bytes.toDouble(); var i = 0
-    while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
-    val digits = if (i >= 3) 2 else if (i >= 1) 1 else 0
-    return String.format(locale, "%.${digits}f %s", v, units[i])
-}
-
-fun fmtSpeed(bytesPerSec: Long, ru: Boolean, locale: Locale): String {
-    val mb = bytesPerSec / 1048576.0
-    return if (mb >= 1) String.format(locale, "%.1f %s/s", mb, if (ru) "МБ" else "MB")
-    else String.format(locale, "%.0f %s/s", bytesPerSec / 1024.0, if (ru) "КБ" else "KB")
-}
-
 fun fmtDuration(ms: Long): String {
     val s = ms / 1000
     return String.format(Locale.US, "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
-}
-
-fun fmtDate(millis: Long, locale: Locale): String =
-    SimpleDateFormat("dd.MM.yy, HH:mm", locale).format(Date(millis))
-
-fun protoLabel(p: String): String = when (p) {
-    "vless" -> "VLESS"
-    "vmess" -> "VMESS"
-    "trojan" -> "TROJAN"
-    "shadowsocks" -> "Shadowsocks"
-    else -> p.uppercase()
 }
 
 /**
@@ -139,12 +114,56 @@ object Perf {
     @Volatile var low = false
         private set
 
-    fun init(ctx: android.content.Context) {
+    /** The app died while opening last time (see diag/StartGuard): no shaders and no meshes, plain drawing only. */
+    @Volatile var plain = false
+        private set
+
+    /** Graphics chip as the driver calls it; asked once, only where it decides about the shaders. */
+    @Volatile var gpu = ""
+        private set
+
+    fun init(ctx: android.content.Context, plain: Boolean = false) {
+        this.plain = plain
         val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
         val mi = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
         low = am?.isLowRamDevice == true ||
             (mi.totalMem in 1 until 4_500L * 1024 * 1024) ||
             android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P
-        if (low) LiquidBackdrop.disabled = true
+        if (!low && !plain && android.os.Build.VERSION.SDK_INT >= 33) gpu = gpuName(ctx)
+        if (low || plain || weakGpu(gpu)) LiquidBackdrop.disabled = true
+    }
+
+    /** Entry-level chips: the glass shader is slow on them and their drivers are the least reliable with it. */
+    fun weakGpu(name: String) = Regex("(?i)PowerVR.*(GE\\d|SGX|G6\\d{3})|Mali-(4\\d\\d|T\\d|G31|G51|G52)|Adreno.*\\s([345]\\d\\d|60\\d|61[0-3])\\b").containsMatchIn(name)
+
+    private fun gpuName(ctx: android.content.Context): String {
+        val prefs = ctx.getSharedPreferences("nexus_perf", android.content.Context.MODE_PRIVATE)
+        val key = "gpu:" + android.os.Build.FINGERPRINT
+        prefs.getString(key, null)?.let { return it }
+        val name = runCatching { askGpu() }.getOrDefault("")
+        prefs.edit().clear().putString(key, name).apply()
+        return name
+    }
+
+    private fun askGpu(): String {
+        val egl = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
+        // the display is shared with the system's own renderer in this process: it is never terminated here
+        if (!android.opengl.EGL14.eglInitialize(egl, IntArray(1), 0, IntArray(1), 0)) return ""
+        val e = android.opengl.EGL14.EGL_NONE
+        val config = arrayOfNulls<android.opengl.EGLConfig>(1)
+        val want = intArrayOf(android.opengl.EGL14.EGL_RENDERABLE_TYPE, android.opengl.EGL14.EGL_OPENGL_ES2_BIT, android.opengl.EGL14.EGL_SURFACE_TYPE, android.opengl.EGL14.EGL_PBUFFER_BIT, e)
+        if (!android.opengl.EGL14.eglChooseConfig(egl, want, 0, config, 0, 1, IntArray(1), 0) || config[0] == null) return ""
+        val none = android.opengl.EGL14.EGL_NO_CONTEXT
+        val gl = android.opengl.EGL14.eglCreateContext(egl, config[0], none, intArrayOf(android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, e), 0)
+        if (gl == null || gl == none) return ""
+        val surface = android.opengl.EGL14.eglCreatePbufferSurface(egl, config[0], intArrayOf(android.opengl.EGL14.EGL_WIDTH, 1, android.opengl.EGL14.EGL_HEIGHT, 1, e), 0)
+        try {
+            if (!android.opengl.EGL14.eglMakeCurrent(egl, surface, surface, gl)) return ""
+            return android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER).orEmpty()
+        } finally {
+            android.opengl.EGL14.eglMakeCurrent(egl, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_SURFACE, none)
+            runCatching { android.opengl.EGL14.eglDestroySurface(egl, surface) }
+            android.opengl.EGL14.eglDestroyContext(egl, gl)
+        }
     }
 }

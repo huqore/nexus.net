@@ -56,7 +56,7 @@ object LiquidBackdrop {
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !disabled
 
     /** Set when the platform refused the shader (e.g. a test renderer): fall back for good. */
-    @Volatile internal var disabled = false
+    internal var disabled by mutableStateOf(false)
 }
 
 class BackdropHolder {
@@ -114,26 +114,40 @@ private data class BackdropSourceElement(val holder: BackdropHolder, val include
 private class BackdropSourceNode(var holder: BackdropHolder, var includeBackground: Boolean) :
     Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
     private var layer: GraphicsLayer? = null
+    private var content: GraphicsLayer? = null
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) { holder.coords = coordinates }
 
     override fun ContentDrawScope.draw() {
-        if (!LiquidBackdrop.supported || NX.style != net.nexus.app.data.DesignStyle.LIQUID_GLASS) {
+        val wanted = NX.style == net.nexus.app.data.DesignStyle.LIQUID_GLASS ||
+            (NX.nexus && (holder === LiquidBackdrop.background || holder === LiquidBackdrop.home))
+        if (!LiquidBackdrop.supported || !wanted) {
             drawContent(); return
         }
         val l = layer ?: requireGraphicsContext().createGraphicsLayer().also { layer = it; holder.layer = it }
         val bg = LiquidBackdrop.background
         val bgLayer = if (includeBackground) bg.layer else null
         val bgOff = if (bgLayer != null) relativeOffset(holder.coords, bg.coords) else Offset.Zero
-        l.record {
-            if (bgLayer != null) translate(-bgOff.x, -bgOff.y) { drawLayer(bgLayer) }
-            this@draw.drawContent()
+        if (bgLayer == null) {
+            l.record { this@draw.drawContent() }
+            drawLayer(l)
+            return
         }
-        drawLayer(l)
+        // The background is already on the screen: only the glass needs it under the content. Drawing it
+        // here once more would cost a second full-screen pass and cover neighbours (the side bar of a tablet).
+        val own = content ?: requireGraphicsContext().createGraphicsLayer().also { content = it }
+        own.record { this@draw.drawContent() }
+        l.record {
+            translate(-bgOff.x, -bgOff.y) { drawLayer(bgLayer) }
+            drawLayer(own)
+        }
+        drawLayer(own)
     }
 
     override fun onDetach() {
         layer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        content?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        content = null
         if (holder.layer === layer) holder.layer = null
         layer = null
     }
@@ -313,7 +327,7 @@ half4 main(float2 xy) {
 """
 
 private class LensShader {
-    private val impl: Any = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Impl() else Unit
+    private val impl: Any by lazy(LazyThreadSafetyMode.NONE) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Impl() else Unit }
 
     fun effect(
         pad: Float, w: Float, h: Float, radius: Float, band: Float, strength: Float, dispersion: Float,

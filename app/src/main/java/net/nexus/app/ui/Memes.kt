@@ -129,7 +129,7 @@ object DockBounds {
     @Volatile var rect = androidx.compose.ui.geometry.Rect.Zero
 }
 
-fun Modifier.dockBounds(): Modifier = onGloballyPositioned { DockBounds.rect = it.boundsInRoot() }
+fun Modifier.dockBounds(): Modifier = tapShield().onGloballyPositioned { DockBounds.rect = it.boundsInRoot() }
 
 private enum class CatMode { RUN, THINK, AIR, HELD }
 
@@ -373,6 +373,8 @@ internal fun CatRabbitsOverlay(haptics: HapticIntensity, pack: CatPack = CatPack
             var last = 0L
             while (true) {
                 val now = withFrameNanos { it }
+                // walking keeps the common beat; carried and flying cats follow every frame
+                if (runners.none { it.mode == CatMode.HELD || it.mode == CatMode.AIR } && !NexusClock.due(now)) continue
                 val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.05f) // frame times can step back (rotation, resume)
                 last = now
                 for ((index, r) in runners.withIndex()) {

@@ -129,6 +129,12 @@ private fun WideButton(
     title: String, sub: String? = null, modifier: Modifier = Modifier.fillMaxWidth(),
     ghost: Boolean = false, warn: Boolean = false, enabled: Boolean = true, onClick: () -> Unit,
 ) {
+    if (NX.nexus) {
+        NexusButton(title, null, modifier, enabled, sub = sub, onClick = onClick,
+            color = if (warn) Color(0xFFE5484D) else if (ghost) NX.md3.surfaceContainerHighest else NX.md3.primary,
+            ink = if (warn) Color.White else if (ghost) NX.md3.onSurface else NX.md3.onPrimary)
+        return
+    }
     val colors = when {
         warn -> ButtonDefaults.buttonColors(containerColor = Color(0xFFE5484D), contentColor = Color.White)
         ghost -> ButtonDefaults.buttonColors(containerColor = NX.chip, contentColor = NX.text)
@@ -259,7 +265,9 @@ internal fun CatShopContent(
     sheet?.let { current ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(onDismissRequest = { if (current !is Sheet.Roll) sheet = null }, sheetState = sheetState,
-            containerColor = NX.bg) {
+            shape = if (NX.nexus) RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp) else androidx.compose.material3.BottomSheetDefaults.ExpandedShape,
+            dragHandle = { if (NX.nexus) Box(Modifier.padding(vertical = 12.dp).size(44.dp, 5.dp).background(NX.md3.outlineVariant, CircleShape)) else androidx.compose.material3.BottomSheetDefaults.DragHandle() },
+            containerColor = if (NX.nexus) NX.md3.surfaceContainerLow else NX.bg) {
             AnimatedContent(current, label = "sheet", transitionSpec = {
                 (fadeIn(tween(280)) + scaleIn(tween(320), initialScale = .96f)) togetherWith fadeOut(tween(160))
             }) { s ->
@@ -441,7 +449,7 @@ internal fun CaseSheet(r: Rarity, owned: Set<CatSkin>, hours: Int?,
             pool.chunked(cols).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { s ->
-                        Column(Modifier.weight(1f).clip(nxCardShape(12.dp)).background(NX.chip)
+                        Column(Modifier.weight(1f).tapShield().clip(nxCardShape(12.dp)).background(NX.chip)
                             .drawBehind { drawRect(s.rarity.color, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) }
                             .graphicsLayer { alpha = if (s in owned) .45f else 1f }.padding(4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -518,7 +526,7 @@ private fun RollSheet(r: Rarity, prize: CatSkin, tick: () -> Unit, done: () -> U
     val offset = remember { Animatable(0f) }
     var landed by remember { mutableStateOf(false) }
     val d = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth().height(150.dp).clip(nxCardShape(18.dp)).background(NX.card)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(150.dp).tapShield().clip(nxCardShape(18.dp)).background(NX.card)) {
         val step = with(d) { (tile + gap).toPx() }
         val half = with(d) { maxWidth.toPx() } / 2
         val hit by remember { derivedStateOf { ((half + offset.value) / step).toInt() } }
@@ -693,7 +701,7 @@ private fun SkinCard(s: CatSkin, own: Boolean, running: Boolean, modifier: Modif
             }
             if (running) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).background(NX.accentLight, CircleShape),
                 contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Check, t("На экране", "On screen"), tint = NX.onAccent, modifier = Modifier.size(12.dp))
+                Icon(nxIcon(Icons.Rounded.Check, NexusIcons.Check), t("На экране", "On screen"), tint = NX.onAccent, modifier = Modifier.size(12.dp))
             }
         }
     }

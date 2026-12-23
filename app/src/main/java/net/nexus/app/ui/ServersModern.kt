@@ -95,6 +95,7 @@ private fun cornerSpec(pressed: Boolean): AnimationSpec<Dp> = if (pressed) Press
 /** Wide "Auto-select" card: tonal in M3, glass in Liquid Glass; filled and rounder when selected. */
 @Composable
 fun ModernAutoCard(modifier: Modifier, selected: Boolean, best: Server?, onClick: () -> Unit) {
+    if (NX.nexus) { NexusAutoCard(modifier, selected, best, onClick); return }
     val glass = NX.style == DesignStyle.LIQUID_GLASS
     val md = NX.md3
     val interaction = remember { MutableInteractionSource() }
@@ -151,6 +152,7 @@ fun ModernAutoCard(modifier: Modifier, selected: Boolean, best: Server?, onClick
 /** Square ping-test button: tonal square in M3 (goes round while pressed), a glass circle in Liquid Glass. */
 @Composable
 fun ModernPingButton(isPinging: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    if (NX.nexus) { NexusPingAll(isPinging, enabled, onClick); return }
     val glass = NX.style == DesignStyle.LIQUID_GLASS
     val md = NX.md3
     val interaction = remember { MutableInteractionSource() }
@@ -178,6 +180,7 @@ fun ModernPingButton(isPinging: Boolean, enabled: Boolean, onClick: () -> Unit) 
 /** "All / AI / Games" as an M3 Expressive connected button group (glass capsules in Liquid Glass). */
 @Composable
 fun ModernCategoryGroup(selected: ServerCategory, onSelect: (ServerCategory) -> Unit) {
+    if (NX.nexus) { NexusCategories(selected, onSelect); return }
     val glass = NX.style == DesignStyle.LIQUID_GLASS
     val md = NX.md3
     val tabs = ServerCategory.entries
@@ -236,6 +239,7 @@ fun ModernServerTile(
     server: Server, selected: Boolean, pinging: Boolean, index: Int, total: Int, tall: Boolean,
     played: MutableSet<String>, modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
+    if (NX.nexus) { NexusServerTile(server, selected, pinging, modifier, onClick); return }
     val glass = NX.style == DesignStyle.LIQUID_GLASS
     val md = NX.md3
     val interaction = remember { MutableInteractionSource() }

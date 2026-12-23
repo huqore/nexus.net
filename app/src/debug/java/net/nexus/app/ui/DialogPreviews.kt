@@ -26,7 +26,7 @@ private val demoRelease = AppReleaseInfo(
 private fun DialogHarness(style: DesignStyle, content: @Composable (MainViewModel) -> Unit) {
     val app = LocalContext.current.applicationContext as Application
     val vm = remember { MainViewModel(app) }
-    NexusTheme(fontScale = 1f, appTheme = AppTheme.BASE, designStyle = style) {
+    NexusTheme(appTheme = AppTheme.BASE, designStyle = style) {
         Box(Modifier.fillMaxSize()) { content(vm) }
     }
 }
@@ -40,8 +40,6 @@ private fun DialogHarness(style: DesignStyle, content: @Composable (MainViewMode
 @Composable private fun Dl(style: DesignStyle) = DialogHarness(style) {
     UpdateDialog(UpdateState.Downloading(demoRelease, 0.42f, 13_000_000, 31_000_000), it)
 }
-@Composable private fun Mand(style: DesignStyle) = DialogHarness(style) { MandatoryTelegramAuthScreen(it) }
-@Composable private fun Web(style: DesignStyle) = DialogHarness(style) { WebsiteLoginDialog(it, onDismiss = {}) }
 
 @Preview(name = "D Tg F", widthDp = 400, heightDp = 860) @Composable fun D_Tg_F() = Tg(DesignStyle.FLUENT)
 @Preview(name = "D Tg M", widthDp = 400, heightDp = 860) @Composable fun D_Tg_M() = Tg(DesignStyle.MATERIAL3)
@@ -51,8 +49,23 @@ private fun DialogHarness(style: DesignStyle, content: @Composable (MainViewMode
 @Preview(name = "D Upd G", widthDp = 400, heightDp = 860) @Composable fun D_Upd_G() = Upd(DesignStyle.LIQUID_GLASS)
 @Preview(name = "D Dl M", widthDp = 400, heightDp = 860) @Composable fun D_Dl_M() = Dl(DesignStyle.MATERIAL3)
 @Preview(name = "D Dl G", widthDp = 400, heightDp = 860) @Composable fun D_Dl_G() = Dl(DesignStyle.LIQUID_GLASS)
-@Preview(name = "D Mand F", widthDp = 400, heightDp = 860) @Composable fun D_Mand_F() = Mand(DesignStyle.FLUENT)
-@Preview(name = "D Mand M", widthDp = 400, heightDp = 860) @Composable fun D_Mand_M() = Mand(DesignStyle.MATERIAL3)
-@Preview(name = "D Mand G", widthDp = 400, heightDp = 860) @Composable fun D_Mand_G() = Mand(DesignStyle.LIQUID_GLASS)
-@Preview(name = "D Web M", widthDp = 400, heightDp = 860) @Composable fun D_Web_M() = Web(DesignStyle.MATERIAL3)
-@Preview(name = "D Web G", widthDp = 400, heightDp = 860) @Composable fun D_Web_G() = Web(DesignStyle.LIQUID_GLASS)
+
+@Preview(name = "D Upd N small", widthDp = 320, heightDp = 568, locale = "ru") @Composable fun D_Upd_N_Small() = Upd(DesignStyle.NEXUS)
+@Preview(name = "D Dl N small", widthDp = 320, heightDp = 568, locale = "ru") @Composable fun D_Dl_N_Small() = Dl(DesignStyle.NEXUS)
+@Preview(name = "D Upd N", widthDp = 393, heightDp = 852, locale = "ru") @Composable fun D_Upd_N() = Upd(DesignStyle.NEXUS)
+
+@Composable private fun TgN(light: Boolean, state: TelegramAuthState) {
+    val app = LocalContext.current.applicationContext as Application
+    val vm = remember { MainViewModel(app) }
+    NexusTheme(designStyle = DesignStyle.NEXUS, lightMode = light) { Box(Modifier.fillMaxSize()) { TelegramAuthDialog(state, vm) } }
+}
+@Preview(name = "D Tg N", widthDp = 371, heightDp = 805, locale = "ru") @Composable fun D_Tg_N() = TgN(false, TelegramAuthState.WaitingConfirmation("s", "https://t.me/example_bot"))
+@Preview(name = "D Tg N err", widthDp = 320, heightDp = 568, locale = "ru") @Composable fun D_Tg_N_Err() = TgN(true, TelegramAuthState.Error("Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз."))
+@Preview(name = "D Bug N", widthDp = 371, heightDp = 805, locale = "ru") @Composable fun D_Bug_N() = NexusTheme(designStyle = DesignStyle.NEXUS) { Box(Modifier.fillMaxSize()) { BugReportDialog(null, true, {}) } }
+@Preview(name = "D Bug N light", widthDp = 320, heightDp = 568, locale = "ru") @Composable fun D_Bug_N_Light() = NexusTheme(designStyle = DesignStyle.NEXUS, lightMode = true) { Box(Modifier.fillMaxSize()) { BugReportDialog(null, true, {}) } }
+@Preview(name = "D Out N", widthDp = 371, heightDp = 805, locale = "ru") @Composable fun D_Out_N() = NexusTheme(designStyle = DesignStyle.NEXUS) { Box(Modifier.fillMaxSize()) { LogoutConfirmationDialog("@demo", {}, {}) } }
+@Preview(name = "D Edit N", widthDp = 371, heightDp = 805, locale = "ru") @Composable fun D_Edit_N() = EditN(false)
+@Preview(name = "D Edit N light", widthDp = 371, heightDp = 805, locale = "ru") @Composable fun D_Edit_N_Light() = EditN(true)
+@Composable private fun EditN(light: Boolean) = NexusTheme(designStyle = DesignStyle.NEXUS, lightMode = light) {
+    Box(Modifier.fillMaxSize()) { CustomThemeEditor(0xFF8B5CF6.toInt(), 0xFF0B0714.toInt(), onDismiss = {}, onApply = { _, _, _, _ -> }) }
+}

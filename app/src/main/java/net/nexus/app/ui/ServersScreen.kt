@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -124,10 +125,12 @@ fun ServersScreen(
 
     val gridState = rememberLazyGridState()
     val fadeTarget by remember { derivedStateOf { gridState.canScrollBackward } }
-    val fade by animateFloatAsState(if (fadeTarget) 1f else 0f, tween(220), label = "gridFade")
+    val fadeState = animateFloatAsState(if (fadeTarget) 1f else 0f, tween(220), label = "gridFade")
     // M3 and Liquid Glass: wide Auto + square ping, button group, 2-column grid (Fluent keeps its tiles)
     val style = NX.style
     val modern = style == DesignStyle.MATERIAL3 || style == DesignStyle.LIQUID_GLASS
+    val gap = if (NX.nexus) 7.dp else if (!modern) 10.dp else if (style == DesignStyle.LIQUID_GLASS) 8.dp else 4.dp
+    val side = if (NX.nexus) 16.dp else 14.dp
     val glassStyle = style == DesignStyle.LIQUID_GLASS
     // tiles that already popped in: the entrance plays when the tab opens (or the style changes);
     // switching All / AI / Games is animateItem's fade and slide, like the old tiles
@@ -141,19 +144,21 @@ fun ServersScreen(
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp),
+            Modifier.fillMaxWidth().padding(start = side, end = side, top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Static header: a title that collapsed on scroll resized the grid every frame and could
             // flip back and forth at the threshold (the scroll stutter); the whole header stays put.
             val isPingCooldown by vm.isPingCooldownActive.collectAsStateWithLifecycle()
             when (header) {
-                ServersHeader.TITLE -> Text(
-                    slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                ServersHeader.TITLE -> if (NX.nexus) NexusTitle(stringResource(R.string.servers_title), Modifier.padding(top = 2.dp, bottom = 2.dp).crumbly())
+                else Text(
+                    slopify(stringResource(R.string.servers_title), "🌍"), fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = NX.titleFont,
                     color = slopInk(androidx.compose.ui.graphics.Color.Unspecified), style = slopHeadline(),
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().crumbly(),
                 )
-                ServersHeader.BRAND -> Row(
+                ServersHeader.BRAND -> if (NX.nexus) Box(Modifier.fillMaxWidth().padding(top = 4.dp).crumbly(), contentAlignment = Alignment.Center) { NexusWordmark() }
+                else Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp).crumbly(),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom,
                 ) {
@@ -177,7 +182,7 @@ fun ServersScreen(
                     modifier = Modifier.crumbly(),
                 ) else if (modern) Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (NX.nexus) 10.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ModernAutoCard(
@@ -261,7 +266,7 @@ fun ServersScreen(
                     }
                 }
                 // Soft fade where the grid slides under the pinned header (only once scrolled)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .graphicsLayer { compositingStrategy = if (fadeState.value > 0f || bottomFade > 0.dp) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                 .drawWithContent {
                     drawContent()
                     if (bottomFade > 0.dp) {
@@ -280,6 +285,7 @@ fun ServersScreen(
                             blendMode = BlendMode.DstIn,
                         )
                     }
+                    val fade = fadeState.value
                     if (fade > 0f) {
                         val h = 34.dp.toPx() * fade
                         drawRect(
@@ -289,13 +295,13 @@ fun ServersScreen(
                         )
                     }
                 },
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = bottomPad),
-            horizontalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 8.dp else 4.dp),
-            verticalArrangement = Arrangement.spacedBy(if (!modern) 10.dp else if (glassStyle) 0.dp else 4.dp),
+            contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = bottomPad),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(if (glassStyle) 0.dp else gap),
         ) {
             if (regular.isNotEmpty()) {
                 item(key = "h_wifi", span = { GridItemSpan(maxLineSpan) }) {
-                    GroupHeader(Icons.Filled.Wifi, R.string.wifi_category, Modifier.animateItem().padding(bottom = if (modern) 4.dp else 0.dp).crumbly())
+                    GroupHeader(nxIcon(Icons.Filled.Wifi, NexusIcons.Wifi), R.string.wifi_category, Modifier.animateItem().padding(bottom = if (modern && !NX.nexus) 4.dp else 0.dp).crumbly())
                 }
                 if (glassStyle) itemsIndexed(regular, key = { _, it -> it.id }) { i, s ->
                     GlassServerRow(
@@ -326,7 +332,7 @@ fun ServersScreen(
             }
             if (wl.isNotEmpty()) {
                 item(key = "h_wl", span = { GridItemSpan(maxLineSpan) }) {
-                    GroupHeader(Icons.Filled.Shield, R.string.wl_bypass_category, Modifier.animateItem().padding(top = if (modern) 18.dp else 6.dp, bottom = if (modern) 4.dp else 0.dp).crumbly())
+                    GroupHeader(nxIcon(Icons.Filled.Shield, NexusIcons.ShieldCheck), R.string.wl_bypass_category, Modifier.animateItem().padding(top = if (NX.nexus) 12.dp else if (modern) 18.dp else 6.dp, bottom = if (modern && !NX.nexus) 4.dp else 0.dp).crumbly())
                 }
                 if (glassStyle) itemsIndexed(wl, key = { _, it -> it.id }) { i, s ->
                     GlassServerRow(
@@ -399,13 +405,13 @@ internal fun GroupHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, 
         return
     }
     Row(
-        modifier.fillMaxWidth().padding(start = if (m3) 16.dp else 6.dp, bottom = if (m3) 8.dp else 2.dp),
+        modifier.fillMaxWidth().padding(start = if (m3 && !NX.nexus) 16.dp else 6.dp, bottom = if (m3 && !NX.nexus) 8.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon, null, tint = if (m3) NX.md3.primary else NX.accent, modifier = Modifier.size(17.dp))
         Text(
-            stringResource(titleRes), fontSize = if (m3) 14.sp else 13.sp, fontWeight = if (m3) FontWeight.Medium else FontWeight.SemiBold,
+            stringResource(titleRes), fontSize = if (m3) 14.sp else 13.sp, fontWeight = if (NX.nexus) FontWeight.Bold else if (m3) FontWeight.Medium else FontWeight.SemiBold,
             color = if (m3) NX.md3.primary else NX.muted2, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -472,7 +478,7 @@ private fun CategoryTabs(selected: ServerCategory, onSelect: (ServerCategory) ->
                         .selectable(
                             selected = sel,
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = if (m3) androidx.compose.material3.ripple() else null,
+                            indication = nxIndication(),
                             role = Role.Tab,
                         ) { onSelect(tab) },
                     horizontalArrangement = Arrangement.Center,
@@ -549,7 +555,7 @@ internal fun ServerTile(server: Server, selected: Boolean, pinging: Boolean, mod
             .selectable(
                 selected = selected,
                 interactionSource = interaction,
-                indication = if (m3) androidx.compose.material3.ripple() else null,
+                indication = nxIndication(),
                 role = Role.RadioButton,
                 onClick = onClick,
             )
@@ -772,7 +778,7 @@ private fun PingTestButton(
  * A clear horizontal swipe (64 dp, mostly sideways) reports -1 / +1 once per gesture. Touches are
  * only watched, never consumed: vertical scrolling, taps and holds keep working underneath.
  */
-private fun Modifier.swipeCategories(onSwipe: (Int) -> Unit): Modifier = composed {
+internal fun Modifier.swipeCategories(onSwipe: (Int) -> Unit): Modifier = composed {
     val latest = androidx.compose.runtime.rememberUpdatedState(onSwipe)
     pointerInput(Unit) {
     awaitEachGesture {

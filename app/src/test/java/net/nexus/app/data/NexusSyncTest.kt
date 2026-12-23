@@ -64,4 +64,24 @@ class NexusSyncTest {
         assertTrue(kept.single().servers.any { it.id == "lte1" })
         assertEquals(merged, NexusSync.keepSelected(list, merged, "de"))
     }
+
+    @Test fun lostServerIsReplacedByItsNearestKin() {
+        val all = listOf(s("1", "Швеция Wi-Fi"), s("2", "🇩🇪 Германия Wi-Fi"), s("3", "🇳🇱 LTE #1 | WL bypass"))
+        assertEquals("2", NexusSync.replacementFor(all, "🇩🇪 Германия Wi-Fi", false)?.id)
+        assertEquals("2", NexusSync.replacementFor(all, "Германия Wi-Fi", false)?.id)
+        // renamed or removed: stay in the same group
+        assertEquals("3", NexusSync.replacementFor(all, "LTE #9 | WL bypass", true)?.id)
+        assertEquals("1", NexusSync.replacementFor(all, "Польша", false)?.id)
+        assertEquals(null, NexusSync.replacementFor(emptyList(), "Польша", false))
+    }
+
+    @Test fun oldDefaultStyleMovesToNexusOnce() {
+        fun style(json: String) = Store.styleFrom(org.json.JSONObject(json))
+        assertEquals(DesignStyle.NEXUS, style("{}"))
+        assertEquals(DesignStyle.NEXUS, style("""{"designStyle":"material3"}"""))
+        assertEquals(DesignStyle.LIQUID_GLASS, style("""{"designStyle":"liquid_glass"}"""))
+        assertEquals(DesignStyle.FLUENT, style("""{"designStyle":"fluent"}"""))
+        // chosen again after the update: kept
+        assertEquals(DesignStyle.MATERIAL3, style("""{"designStyle":"material3","nexusBgLevel":3}"""))
+    }
 }

@@ -146,7 +146,7 @@ internal fun PetToggle(enabled: Boolean, change: (Boolean) -> Unit) {
         when (NX.style) {
             DesignStyle.LIQUID_GLASS -> IosSwitch(enabled, touch)
             DesignStyle.FLUENT -> FluentSwitch(enabled, touch)
-            DesignStyle.MATERIAL3 -> Switch(enabled, onCheckedChange = null, interactionSource = touch)
+            DesignStyle.MATERIAL3, DesignStyle.NEXUS -> if (NX.nexus) NexusSwitch(enabled, touch) else Switch(enabled, onCheckedChange = null, interactionSource = touch)
         }
     }
 }
@@ -160,6 +160,10 @@ private fun RowScope.PetLabel(icon: ImageVector, label: String) {
 
 @Composable
 private fun CountButton(add: Boolean, enabled: Boolean, click: () -> Unit) {
+    if (NX.nexus) {
+        NexusIconButton(if (add) NexusIcons.Plus else NexusIcons.Minus, if (add) t("Добавить котокрола", "Add cat-rabbit") else t("Убрать котокрола", "Remove cat-rabbit"), 44.dp, enabled, click)
+        return
+    }
     IconButton(onClick = click, enabled = enabled) {
         Box(
             Modifier.size(34.dp).background(if (NX.style == DesignStyle.MATERIAL3) NX.md3.surfaceContainerHighest else NX.chip, if (NX.style == DesignStyle.FLUENT) nxCardShape(6.dp) else CircleShape),
@@ -228,25 +232,25 @@ internal fun PetControls(pack: CatPack, update: (CatPack) -> Unit) {
     Section(title = null) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PetLabel(Icons.Rounded.Pets, t("Количество", "Count"))
+                PetLabel(nxIcon(Icons.Rounded.Pets, NexusIcons.PawPrint), t("Количество", "Count"))
                 CountButton(false, pack.count > 1) { update(pack.copy(count = pack.count - 1)) }
                 Text("${pack.count}", Modifier.widthIn(min = 28.dp), fontWeight = FontWeight.Bold,
                     fontSize = 18.sp, color = NX.text, textAlign = TextAlign.Center)
                 CountButton(true, pack.count < MAX_CATS) { update(pack.copy(count = pack.count + 1)) }
             }
             HorizontalDivider(Modifier.padding(top = 6.dp), color = NX.text.copy(alpha = .10f))
-            PetChoice(Icons.Rounded.AspectRatio, t("Размер", "Size"),
+            PetChoice(nxIcon(Icons.Rounded.AspectRatio, NexusIcons.Scaling), t("Размер", "Size"),
                 listOf(t("Мини", "Small"), t("Обычный", "Medium"), t("Большой", "Large")), pack.size) {
                 update(pack.copy(size = it))
             }
             Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                PetLabel(Icons.Rounded.LocalFireDepartment, t("Уровень бешенства", "Frenzy level"))
+                PetLabel(nxIcon(Icons.Rounded.LocalFireDepartment, NexusIcons.Flame), t("Уровень бешенства", "Frenzy level"))
                 Text("${pack.level}/5", Modifier.padding(start = 8.dp), color = NX.accentLight,
                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(frenzy(pack.level), Modifier.padding(start = 31.dp, top = 2.dp), color = NX.muted2, fontSize = 14.sp)
             RageSlider(pack.level) { update(pack.copy(level = it)) }
-            PetChoice(Icons.Rounded.ChatBubbleOutline, t("Болтливость", "Chattiness"),
+            PetChoice(nxIcon(Icons.Rounded.ChatBubbleOutline, NexusIcons.MessageCircle), t("Болтливость", "Chattiness"),
                 listOf(t("Молчат", "Silent"), t("Иногда", "Sometimes"), t("Часто", "Often")), pack.speech) {
                 update(pack.copy(speech = it))
             }

@@ -86,6 +86,19 @@ private fun hueOf(c: Color): Float {
 }
 
 /**
+ * Themes whose colour the usual pastel would spoil (a coal becomes a peach, wet asphalt becomes sky blue):
+ * accent of the palette to hue, saturation, brightness, and brightness in the light mode.
+ */
+private val OwnTones = mapOf(
+    Color(0xFFFF7A1A) to floatArrayOf(25f, .74f, 1f, .72f),
+    Color(0xFF7D9BAA) to floatArrayOf(202f, .24f, .82f, .44f),
+    Color(0xFF6B78F5) to floatArrayOf(233f, .46f, 1f, .72f),
+    Color(0xFFC08A5A) to floatArrayOf(29f, .44f, .84f, .52f),
+    Color(0xFFB9BDD6) to floatArrayOf(230f, .08f, .93f, .42f),
+    Color(0xFFA5BC62) to floatArrayOf(74f, .42f, .82f, .42f),
+)
+
+/**
  * [vivid]: the user's own accent (custom theme). M3's tonal recipe flattens every accent to a
  * pastel (primary s≈0.32), so a picked saturated blue came out washed out. Vivid keeps the accent's
  * real saturation on primary/containers; surfaces stay calm.
@@ -123,7 +136,80 @@ fun md3TonesFor(p: NexusColorPalette, vivid: Boolean = false): Md3Tones {
         primary = hsv(h, 0.72f, 0.98f), onPrimary = Color.White,
         primaryContainer = hsv(h, 0.85f, 0.52f), secondaryContainer = hsv(h, 0.6f, 0.34f),
     )
+    // a bright accent comes darkened from the light mode (lightVariant)
+    (OwnTones[p.accent] ?: OwnTones.entries.firstOrNull { it.key.luminance() > .45f && androidx.compose.ui.graphics.lerp(it.key, Color.Black, .32f) == p.accent }?.value)?.let { o ->
+        return if (t.isLight) t.copy(primary = hsv(o[0], (o[1] * 1.3f).coerceIn(if (o[1] < .1f) .1f else .35f, .95f), o[3]), onPrimary = Color.White) else t.copy(
+            primary = hsv(o[0], o[1], o[2]), primaryContainer = hsv(o[0], (o[1] * 1.25f).coerceAtMost(.85f), .46f), secondaryContainer = hsv(o[0], o[1], .32f),
+        )
+    }
     return t
+}
+
+/** oklch (the colour space the NEXUS design is described in) to sRGB, clamped. */
+internal fun oklch(l: Float, c: Float, h: Float, alpha: Float = 1f): Color {
+    val r = Math.toRadians(h.toDouble())
+    val a = c * kotlin.math.cos(r); val b = c * kotlin.math.sin(r)
+    fun cube(x: Double) = x * x * x
+    val x = cube(l + 0.3963377774 * a + 0.2158037573 * b)
+    val y = cube(l - 0.1055613458 * a - 0.0638541728 * b)
+    val z = cube(l - 0.0894841775 * a - 1.291485548 * b)
+    fun g(v: Double) = (if (v <= 0.0031308) 12.92 * v.coerceAtLeast(0.0) else 1.055 * Math.pow(v, 1 / 2.4) - 0.055).coerceIn(0.0, 1.0).toFloat()
+    return Color(
+        g(4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z),
+        g(-1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z),
+        g(-0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z), alpha,
+    )
+}
+
+/** Lightness, chroma, hue of a colour in oklch. */
+internal fun Color.toOklch(): FloatArray {
+    fun lin(v: Float): Double = if (v <= 0.04045f) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+    val r = lin(red); val g = lin(green); val b = lin(blue)
+    val x = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    val y = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    val z = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    val a = 1.9779984951 * x - 2.428592205 * y + 0.4505937099 * z
+    val k = 0.0259040371 * x + 0.7827717662 * y - 0.808675766 * z
+    return floatArrayOf(
+        (0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z).toFloat(),
+        kotlin.math.hypot(a, k).toFloat(),
+        ((Math.toDegrees(kotlin.math.atan2(k, a)) + 360) % 360).toFloat(),
+    )
+}
+
+/**
+ * The NEXUS colours: the theme's accent stays, everything around it turns into near-black surfaces of
+ * the same hue, each a step lighter (light mode: near-white ones).
+ */
+internal fun Md3Tones.nexus(): Md3Tones {
+    val (l, c0, h) = primary.toOklch().let { Triple(it[0], it[1], it[2]) }
+    if (isLight) {
+        val c = c0 / 1.7f
+        return copy(
+            surface = oklch(.955f, c * .12f, h), surfaceContainerLowest = Color.White, surfaceContainerLow = oklch(.975f, c * .08f, h),
+            surfaceContainer = oklch(.98f, c * .06f, h), surfaceContainerHigh = oklch(.99f, c * .03f, h), surfaceContainerHighest = oklch(.91f, c * .2f, h),
+            primaryContainer = oklch(.89f, c * .62f, h), onPrimaryContainer = oklch(.3f, c * 1.3f, h),
+            secondaryContainer = oklch(.89f, c * .5f, h), onSecondaryContainer = oklch(.3f, c * 1.3f, h),
+            outline = oklch(.6f, c * .3f, h), outlineVariant = oklch(.89f, c * .16f, h),
+            onSurface = oklch(.2f, c * .4f, h), onSurfaceVariant = oklch(.4f, c * .35f, h),
+        )
+    }
+    val c = c0.coerceAtMost(.17f)
+    val black = surface.luminance() < 0.0005f
+    fun s(v: Float, k: Float, cap: Float) = oklch(v, (c * k).coerceAtMost(cap), h)
+    return copy(
+        surface = if (black) Color.Black else s(.125f, .14f, .02f),
+        surfaceContainerLowest = if (black) Color.Black else s(.125f, .14f, .02f),
+        surfaceContainerLow = if (black) s(.13f, .12f, .02f) else s(.18f, .26f, .029f),
+        surfaceContainer = if (black) s(.165f, .15f, .02f) else s(.215f, .31f, .034f),
+        surfaceContainerHigh = if (black) s(.2f, .17f, .024f) else s(.245f, .34f, .037f),
+        surfaceContainerHighest = if (black) s(.27f, .2f, .03f) else s(.325f, .42f, .045f),
+        onPrimary = if (l > .6f) oklch(.24f, c * 1.05f, h) else Color.White,
+        primaryContainer = s(.36f, 1.15f, .122f), onPrimaryContainer = s(.93f, .35f, .038f),
+        secondaryContainer = s(.33f, .9f, .1f), onSecondaryContainer = s(.93f, .35f, .038f),
+        outline = s(.6f, .2f, .03f), outlineVariant = if (black) s(.24f, .16f, .02f) else s(.3f, .3f, .035f),
+        onSurface = oklch(.965f, c * .1f, h), onSurfaceVariant = oklch(.8f, c * .16f, h),
+    )
 }
 
 private fun Md3Tones.vivid(h: Float, s: Float, v: Float): Md3Tones {
@@ -385,7 +471,7 @@ fun Modifier.nxBorder(shape: Shape, width: Dp = 1.dp, color: Color = NX.cardBord
         else -> this.border(width, color, shape)
     }
     // Material You: same geometry as Fluent; 1dp outlineVariant contour on tonal containers.
-    DesignStyle.MATERIAL3 -> this.border(width, NX.md3.outlineVariant, shape)
+    DesignStyle.MATERIAL3, DesignStyle.NEXUS -> this.tapShield().border(width, NX.md3.outlineVariant, shape)
     // Liquid Glass: real refracting glass on Android 13+ (LiquidGlassEngine.kt); older Android
     // keeps the drawn layers (LiquidGlass.kt). Speculars follow device tilt either way.
     // Liquid Glass: content cards are plain iOS cells, no outline and no glass (Apple HIG: glass
@@ -404,6 +490,7 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
     // Still on purpose: a moving backdrop re-renders every glass element each frame.
     val light = NX.isLightTheme
     val p = NX.palette
+    val prism = NX.prism
     androidx.compose.foundation.layout.Box(
         modifier.fillMaxSize().background(Ios.background).drawBehind {
             val a = if (light) 0.22f else 0.55f
@@ -412,9 +499,16 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
                 val rad = size.minDimension * r
                 drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = c.alpha * 0.35f), Color.Transparent), center, rad), rad, center)
             }
+            if (prism) {
+                // clear glass takes its colour from the light: the two ends of the rainbow and its middle
+                field(Color(0xFF7A6BFF).copy(alpha = a * 0.55f), 0.12f, 0.16f, 0.95f)
+                field(Color(0xFFFF6A7E).copy(alpha = a * 0.38f), 0.98f, 0.5f, 0.85f)
+                field(Color(0xFF3FD0B4).copy(alpha = a * 0.4f), 0.15f, 0.95f, 0.8f)
+            } else {
             field(p.accent.copy(alpha = a), 0.12f, 0.16f, 0.95f)
             field(p.accentDim.copy(alpha = a * 0.9f), 0.95f, 0.55f, 0.85f)
             field(p.accent.copy(alpha = a * 0.6f), 0.2f, 0.95f, 0.8f)
+            }
             // veil: keeps text readable and the colour calm
             drawRect(if (light) Color.White.copy(alpha = 0.35f) else Ios.background.copy(alpha = 0.55f))
         }
@@ -433,7 +527,7 @@ fun GlassBackdrop(modifier: Modifier = Modifier, stars: Boolean = true) {
 fun nxCardShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShape =
     androidx.compose.foundation.shape.RoundedCornerShape(
         when (NX.style) {
-            DesignStyle.MATERIAL3 -> fluent
+            DesignStyle.MATERIAL3, DesignStyle.NEXUS -> fluent
             DesignStyle.LIQUID_GLASS -> fluent + 8.dp // iOS 26 rounder cells
             DesignStyle.FLUENT -> if (Memes.slop) fluent else minOf(fluent, 8.dp)
         }
@@ -446,7 +540,7 @@ fun nxCardShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerShap
  */
 @Composable
 fun nxSwitchColors(fluentUncheckedTrack: Color): androidx.compose.material3.SwitchColors = when (NX.style) {
-    DesignStyle.MATERIAL3 -> androidx.compose.material3.SwitchDefaults.colors()
+    DesignStyle.MATERIAL3, DesignStyle.NEXUS -> androidx.compose.material3.SwitchDefaults.colors()
     // iOS look for the stock switch where IosSwitch isn't used: green track, white knob, no outline
     DesignStyle.LIQUID_GLASS -> androidx.compose.material3.SwitchDefaults.colors(
         checkedThumbColor = Ios.on(NX.accent).let { if (it == Color.White) Color.White else Color(0xFF1C1C1E) },
@@ -471,9 +565,10 @@ fun nxSwitchColors(fluentUncheckedTrack: Color): androidx.compose.material3.Swit
  * plus the glass rim. Fluent: unchanged (card colour + tinted border).
  */
 fun Modifier.nxDialogSurface(shape: Shape): Modifier = when (NX.style) {
-    DesignStyle.MATERIAL3 -> {
+    DesignStyle.MATERIAL3, DesignStyle.NEXUS -> {
         val s = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
-        this.clip(s).background(NX.md3.surfaceContainerHigh)
+        if (NX.nexus) this.tapShield().clip(s).background(NX.md3.surfaceContainer).border(1.dp, if (NX.isLightTheme) NX.md3.outlineVariant else Color.White.copy(alpha = .09f), s)
+        else this.tapShield().clip(s).background(NX.md3.surfaceContainerHigh)
     }
     // iOS alert/sheet: an elevated solid surface with large continuous corners
     DesignStyle.LIQUID_GLASS -> {
@@ -488,7 +583,7 @@ val LocalSegmentedList = staticCompositionLocalOf { false }
 
 /** Gap between list rows: 2dp segments in M3 Expressive, the classic spacing elsewhere. */
 fun nxListGap(fluent: Dp): Dp = when (NX.style) {
-    DesignStyle.MATERIAL3 -> 2.dp
+    DesignStyle.MATERIAL3, DesignStyle.NEXUS -> if (NX.nexus) 3.dp else 2.dp
     DesignStyle.LIQUID_GLASS -> 0.dp // iOS grouped rows touch, a hairline between them
     else -> fluent
 }
@@ -502,6 +597,7 @@ fun Modifier.m3Segment(
     selected: Boolean = false,
     interaction: androidx.compose.foundation.interaction.InteractionSource? = null,
 ): Modifier {
+    if (NX.nexus) return nexusSegment(selected, interaction)
     // Pressed (M3 Expressive): the segment's corners round out and it lifts one tone, springing back on release
     val pressed = interaction?.let {
         val p by it.collectIsPressedAsState()
@@ -521,7 +617,7 @@ fun Modifier.m3Segment(
         androidx.compose.animation.core.tween(if (pressed) 60 else 220), label = "segmentBg",
     )
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
-    return this.clip(shape).background(bg, shape)
+    return this.tapShield().clip(shape).background(bg, shape)
 }
 
 /** Button shape: M3 Expressive buttons are fully rounded pills; other styles keep their radius. */
@@ -529,23 +625,21 @@ fun nxButtonShape(fluent: Dp): androidx.compose.foundation.shape.RoundedCornerSh
     // Fluent 2 controls: 4-6 dp corners
     androidx.compose.foundation.shape.RoundedCornerShape(if (NX.style == DesignStyle.FLUENT && !Memes.slop) minOf(fluent, 6.dp) else fluent)
 
-/**
- * Soft fade of scrolling content where it slides under a pinned header. [amount] 0..1 (animate it
- * from "can scroll back"), so at rest nothing is faded.
- */
-/** 0..1 strength of [topFade] for a list: on once it is scrolled, eased in and out. */
-@androidx.compose.runtime.Composable
-fun rememberTopFade(state: androidx.compose.foundation.lazy.LazyListState): Float {
+@Composable
+fun rememberTopFade(state: androidx.compose.foundation.lazy.LazyListState): androidx.compose.runtime.State<Float> {
     val on by androidx.compose.runtime.remember(state) { androidx.compose.runtime.derivedStateOf { state.canScrollBackward } }
-    return androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(220), label = "topFade").value
+    return androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(220), label = "topFade")
 }
 
-fun Modifier.topFade(amount: Float, height: Dp = 34.dp): Modifier = this
-    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+/** Dissolves the top edge of a scrolled list. The value is read while drawing, and at rest there is no extra layer. */
+fun Modifier.topFade(amount: androidx.compose.runtime.State<Float>, height: Dp = 34.dp): Modifier = this
+    .graphicsLayer {
+        compositingStrategy = if (amount.value > 0f) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+    }
     .drawWithContent {
         drawContent()
-        if (amount > 0f) {
-            val h = height.toPx() * amount
+        if (amount.value > 0f) {
+            val h = height.toPx() * amount.value
             drawRect(
                 Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = h),
                 size = androidx.compose.ui.geometry.Size(size.width, h),
@@ -557,4 +651,4 @@ fun Modifier.topFade(amount: Float, height: Dp = 34.dp): Modifier = this
 /** Press feedback: the Material ripple (state layer) in Material 3, none in the other styles (they squish / glow). */
 @Composable
 fun nxIndication(): androidx.compose.foundation.Indication? =
-    if (NX.style == DesignStyle.MATERIAL3) androidx.compose.material3.ripple() else null
+    if (NX.style == DesignStyle.MATERIAL3 && !NX.nexus) androidx.compose.material3.ripple() else null

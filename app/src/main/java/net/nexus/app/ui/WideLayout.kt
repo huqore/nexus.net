@@ -58,7 +58,17 @@ fun WideNavRail(
     onHome: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
+    if (NX.nexus) {
+        Box(modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = 16.dp, end = 4.dp), contentAlignment = Alignment.Center) {
+            NexusDock(
+                listOf(Tab.CONNECT, Tab.SETTINGS), if (homeSelected) Tab.CONNECT else Tab.SETTINGS,
+                onSelect = { if (it == Tab.CONNECT) onHome() else onSettings() }, onSlideTick = {}, compact = compact, rail = true,
+            )
+        }
+        return
+    }
     Column(
         modifier
             .fillMaxHeight()
